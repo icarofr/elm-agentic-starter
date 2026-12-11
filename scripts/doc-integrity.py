@@ -29,6 +29,7 @@ DOCS = [
     "docs/GATE.md",
     "docs/GUARANTEES.md",
     "docs/ADDING_A_PAGE.md",
+    "docs/AGENT-STACKS.md",
     "docs/adr/README.md",
     "docs/lint-opt-outs.md",
     "docs/coding-standards.md",
@@ -36,6 +37,13 @@ DOCS = [
     "docs/RETRO.md",
     ".claude/skills/delete-comment/SKILL.md",
 ]
+
+# A doc added to `docs/` and forgotten here is checked by nothing, which is the
+# same "derived vs trusted" mistake as a hand-written count. ADRs are excluded
+# from link checking on purpose: they are append-only records, and a link that
+# pointed at a file renamed ten commits later is a true record of that moment,
+# not a stale pointer to fix.
+DOCS_DIR = Path(__file__).resolve().parent.parent / "docs"
 
 EXTERNAL = ("http://", "https://", "mailto:")
 
@@ -138,7 +146,11 @@ def doc_pointers():
     a renamed file costs a full exploration loop, and the agent concludes the doc
     is wrong about everything, not just that path.
     """
-    docs = list(DOCS)
+    docs = list(DOCS) + sorted(
+        str(path.relative_to(Path(__file__).resolve().parent.parent))
+        for path in DOCS_DIR.glob("*.md")
+        if str(path.relative_to(Path(__file__).resolve().parent.parent)) not in DOCS
+    )
     if os.path.isdir("docs/adr"):
         for name in sorted(os.listdir("docs/adr")):
             if name.endswith(".md") and name != "README.md":

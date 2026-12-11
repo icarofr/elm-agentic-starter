@@ -53,6 +53,22 @@ filter="${1:-}"
 # `node_modules` and `elm-stuff` are caches: copying them per row would make
 # this take minutes; symlinking them is honest because the *source* is what each
 # mutation touches.
+# `sed -i` is not portable, and the portable spelling is not obvious.
+#
+# BSD (macOS) takes `sed -i '' expr file`; GNU (Linux, and therefore CI) takes
+# `sed -i expr file` and rejects the empty-string argument as a script. Rows
+# written on a Mac looked correct locally and silently did nothing in CI: nine
+# of them used BSD syntax, three escaped loudly and the rest passed for
+# unrelated reasons. A mutation that no-ops is not a mutation, and a row that
+# survives one proves nothing about the gate.
+#
+# So: never call `sed -i` in this file. Call `mutate '<expr>' <file>`, which
+# writes through a temp file and behaves identically on both.
+mutate() {
+  local expr="$1" file="$2"
+  sed "$expr" "$file" > "$file.mutate.tmp" && mv "$file.mutate.tmp" "$file"
+}
+
 prepare() {
   local dir="$1"
   rsync -a \
@@ -173,11 +189,47 @@ run_one() {
   dir="$(mktemp -d)"
   prepare "$dir"
 
+  # **A mutation that changes nothing must not be mistaken for one that was
+  # caught.** A row here edits a literal in `src/`, `app/` or the review config.
+  # When the code moves and the literal stops matching, the edit is a no-op, the
+  # gate then passes or fails for reasons unrelated to the row's claim. That is
+  # what happened to "silencing an application directory": it targeted
+  # `ignoredDirectories = [`, the config was later reflowed, and the row reported
+  # a verdict while changing no file.
+  #
+  # The check is a fingerprint of the mutated tree. Byte-identical means the row
+  # is dead, and it fails loudly rather than earning a green it did not test.
+  local before after
+  before="$( cd "$dir" && find . -type f -not -path './node_modules/*' -not -path './elm-stuff/*' -not -path './review/elm-stuff/*' -not -path './dist/*' -not -path './.elm-pages/*' -not -path './gen/*' -not -path './.git/*' -exec shasum {} + 2>/dev/null | shasum )"
+
   ( cd "$dir" && eval "$mutation" ) >/dev/null 2>&1
 
-  local out
+  after="$( cd "$dir" && find . -type f -not -path './node_modules/*' -not -path './elm-stuff/*' -not -path './review/elm-stuff/*' -not -path './dist/*' -not -path './.elm-pages/*' -not -path './gen/*' -not -path './.git/*' -exec shasum {} + 2>/dev/null | shasum )"
+  if [ "$before" = "$after" ]; then
+    rm -rf "$dir"
+    bad "$name — DEAD ROW: the mutation changed no file, so the verdict is meaningless"
+    return
+  fi
+
+  local out code
   out="$( cd "$dir" && bash scripts/verify.sh 2>&1 )"
+  code=$?
   rm -rf "$dir"
+
+  # **The gate must have FAILED. A matching string is not enough.**
+  #
+  # `verify.sh` prints `PASS Factory.NoRawStyle fires on src/Violations/Style.elm`
+  # from check 3 on every run, green or not. Rows whose expected string is a
+  # rule name were therefore satisfied by a *passing* gate — which is why a
+  # no-op mutation (the BSD `sed -i ""` portability bug) reported CAUGHT while
+  # `verify` exited 0 having caught nothing. The exit code is the only honest
+  # signal that the mutation was detected at all; the string only says *which*
+  # check noticed.
+  if [ "$code" = "0" ]; then
+    bad "$name — the gate stayed GREEN: the mutation was not detected at all"
+    printf '%s\n' "$out" | grep -E "^  PASS" | head -3 | sed 's/^/        /'
+    return
+  fi
 
   if ! printf '%s' "$out" | grep -q "$expected"; then
     # **Distinguish "the rule missed it" from "the gate never got to judge".**
@@ -197,11 +249,6 @@ run_one() {
     return
   fi
 
-  # Belt and braces: the whole gate must still exit non-zero, not merely print
-  # the string somewhere. `verify.sh` derives its exit code from `fail`, so a
-  # printed FAIL is enough — but a match inside a comment or a passing detail
-  # line would not be, and this makes that distinction explicit.
-  if ( cd "$dir" 2>/dev/null ); then :; fi
   ok "$name"
 }
 
@@ -236,7 +283,17 @@ run_user_break() {
   dir="$(mktemp -d)"
   prepare "$dir"
 
+  local before after
+  before="$( cd "$dir" && find . -type f -not -path './node_modules/*' -not -path './elm-stuff/*' -not -path './review/elm-stuff/*' -not -path './dist/*' -not -path './.elm-pages/*' -not -path './gen/*' -not -path './.git/*' -exec shasum {} + 2>/dev/null | shasum )"
+
   ( cd "$dir" && eval "$mutation" ) >/dev/null 2>&1
+
+  after="$( cd "$dir" && find . -type f -not -path './node_modules/*' -not -path './elm-stuff/*' -not -path './review/elm-stuff/*' -not -path './dist/*' -not -path './.elm-pages/*' -not -path './gen/*' -not -path './.git/*' -exec shasum {} + 2>/dev/null | shasum )"
+  if [ "$before" = "$after" ]; then
+    rm -rf "$dir"
+    bad "$name — DEAD ROW: the mutation changed no file, so the verdict is meaningless"
+    return
+  fi
 
   local out code
   out="$( cd "$dir" && bash scripts/verify.sh 2>&1 )"
@@ -311,7 +368,7 @@ run_one \
 run_one \
   "raw style in a page" \
   'printf "\n\nsideEffect : Html.Html msg\nsideEffect =\n    Html.div [ Html.Attributes.style \"margin\" \"13px\" ] []\n" >> src/Page/Home.elm
-   sed -i "" "s|^import Design.Tokens as Tokens|import Design.Tokens as Tokens\nimport Html\nimport Html.Attributes|" src/Page/Home.elm' \
+   mutate "s|^import Design.Tokens as Tokens|import Design.Tokens as Tokens\nimport Html\nimport Html.Attributes|" src/Page/Home.elm' \
   "Factory.NoRawStyle"
 
 run_one \
@@ -342,7 +399,7 @@ leak : Element.Element msg
 leak =
     Element.el [ Element.htmlAttribute (Attr.style "margin" "13px") ] (Element.text "x")
 EOF
-   sed -i "" "s|^            \"mdgriffith/elm-ui\": \"1.1.8\"|            \"mdgriffith/elm-ui\": \"1.1.8\"|" elm.json' \
+   mutate "s|^            \"mdgriffith/elm-ui\": \"1.1.8\"|            \"mdgriffith/elm-ui\": \"1.1.8\"|" elm.json' \
   "Factory.NoRawStyle"
 
 run_one \
@@ -415,8 +472,8 @@ EOF' \
 
 run_one \
   "unexposed domain constructor becomes exposed" \
-  'sed -i "" "s|^module Domain.Email exposing|module Domain.Email exposing (Email(..)) exposing|" src/Domain/Email.elm
-   sed -i "" "s|^module Domain.Email exposing (Email(..)) exposing.*|module Domain.Email exposing (Email(..), EmailError(..), fromString, toString)|" src/Domain/Email.elm' \
+  'mutate "s|^module Domain.Email exposing|module Domain.Email exposing (Email(..)) exposing|" src/Domain/Email.elm
+   mutate "s|^module Domain.Email exposing (Email(..)) exposing.*|module Domain.Email exposing (Email(..), EmailError(..), fromString, toString)|" src/Domain/Email.elm' \
   "Factory.OpaqueDomain"
 
 run_one \
@@ -447,7 +504,7 @@ EOF' \
 
 run_one \
   "rule removed from ReviewConfig" \
-  'sed -i "" "/, Factory.NoDeadMessage.rule/d" review/src/ReviewConfig.elm' \
+  'mutate "/, Factory.NoDeadMessage.rule/d" review/src/ReviewConfig.elm' \
   "NoDeadMessage\|removing"
 
 run_one \
@@ -457,13 +514,7 @@ run_one \
 
 run_one \
   "silencing an application directory" \
-  'python3 - <<'"'"'EOF'"'"'
-import re
-p = "review/src/ReviewConfig.elm"
-s = open(p).read()
-s = s.replace("ignoredDirectories = [", "ignoredDirectories =\n    [ \"src/Page\"", 1)
-open(p, "w").write(s)
-EOF' \
+  'sed -i "" "s|    \[ \"src/Api\"|    [ \"src/Page\"|" review/src/ReviewConfig.elm' \
   "inside source directory\|silenc"
 
 run_one \
@@ -641,17 +692,22 @@ run_shows \
 run_one \
   "a past ADR edited instead of appended to" \
   'git init -q . && git add -A && git -c user.name=t -c user.email=t@t commit -qm base
-   sed -i "" "s|^## Decision|## Decided|" docs/adr/0001-one-flat-model.md' \
+   mutate "s|^## Decision|## Decided|" docs/adr/0001-one-flat-model.md' \
   "edits an existing ADR"
 
 run_one \
   "a stated reason whose exemption was removed" \
-  'sed -i "" "s|    , \"gen\"||" review/src/ReviewConfig.elm' \
+  'mutate "s|    , \"gen\"||" review/src/ReviewConfig.elm' \
   "does not ignore it"
+
+run_user_break \
+  "state left stale across a successful save" \
+  'mutate "s|, error = Nothing }|}|" src/Page/Account.elm' \
+  "elm-test failed"
 
 run_one \
   "a control relabelled to promise something it does not do" \
-  'sed -i "" "s|Save\"|Delete account\"|" src/Page/Account.elm' \
+  'mutate "s|Save\"|Delete account\"|" src/Page/Account.elm' \
   "a control's label is not asserted"
 
 run_one \

@@ -36,3 +36,4 @@ line, and passes one that only adds.
 | [0018](0018-commits-are-guarded.md) | The commit hook runs the fast check; nothing lands unguarded | editing hooks or CI |
 | [0019](0019-compiler-proven-guarantees.md) | A compiler guarantee is pinned by a definition that stops building | claiming something cannot happen |
 | [0020](0020-labels-are-claims.md) | A control's label is a claim a test must hold | adding or renaming a button |
+| [0021](0021-sequences-are-a-test-shape.md) | A sequence is a test shape; one step cannot see history | a test passes but the flow is wrong |

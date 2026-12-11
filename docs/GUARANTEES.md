@@ -79,7 +79,7 @@ and stays silent on the recorded false-positive files.
 | **`src/` and `app/` compile together** | `elm-review` parses, `elm-format` prints, `elm-test` compiles `tests/` — none compiles the generated entry point | gate check 7 |
 | **A declared API route has a body on disk** | `preRender` with an empty list registers a pattern and writes no file | gate check 8 |
 | **The client decodes exactly what the server encodes** | a contract tested only against a fixture round-trips through itself | `tests/ContractTest.elm` |
-| **Each documented evasion actually fails the gate, for the stated reason** | a gate can be weakened into a green button; a pasted transcript cannot tell | `scripts/self-test.sh` (36 rows: 30 asserted to fail, 2 asserted to hold, 2 asserted to print an invariant, 2 asserted to turn the gate red on a user-visible break, run in CI) |
+| **Each documented evasion actually fails the gate, for the stated reason** | a gate can be weakened into a green button; a pasted transcript cannot tell | `scripts/self-test.sh` (37 rows: 30 asserted to fail, 2 asserted to hold, 2 asserted to print an invariant, 2 asserted to turn the gate red on a user-visible break, run in CI); a row whose mutation changes no file is reported dead, not passed |
 | **The add-a-page recipe still describes this tree** | a stale recipe is worse than none: it sends an agent confidently down a path that does not compile | `scripts/check-recipe.py` (check 12) |
 | **No explanatory comment survives, unless it is an ADR** | a comment is unchecked prose that drifts; Elm cannot reject one | `Violations/Comment.elm`; check 1 + check 13 |
 | **The comment ratchet cannot drift ahead of reality** | a listed file whose comments are gone looks handled and is not | gate check 13, both directions |
@@ -90,6 +90,16 @@ and stays silent on the recorded false-positive files.
 ## Box 1: prose only, labelled honestly
 
 This is the residue. An agent must not assume any of it is enforced.
+
+- **A bug that needs a sequence to appear.** `tests/SequenceTest.elm` drives
+  ordered rounds, and the self-test harness plants a stale-error mutation the
+  single-step suite cannot see. What is Box 1 is *coverage of sequences nobody
+  wrote*: eleven tests cover the flows that exist, not every interleaving. The
+  audit is worth keeping: before `SequenceTest`, **all 50 tests in `tests/` were
+  single-step**, and removing `error = Nothing` from the save-success branch left
+  every one of them green while a user saw `boom` after saving successfully. A
+  property test cannot see history and a single-step test cannot see order, so
+  the gate was blind to the whole class.
 
 - **A route's `update` staying a delegation.** `Factory.NoRouteState` catches a
   route-local `Msg` *type*. It does not catch a route whose `Msg` is an alias but
