@@ -1,0 +1,24 @@
+#!/bin/sh
+# pre-commit: run the change-scoped check (ADR 0018).
+#
+# Plain POSIX sh with no dependencies, so the hook exists on a fresh clone with
+# nothing installed. It calls `scripts/check.sh`, which fails closed.
+#
+# `git commit --no-verify` is the deliberate escape hatch. It stays visible and
+# documented rather than having people delete this file.
+set -u
+
+repo=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
+cd "$repo" || exit 0
+
+printf '\033[2m  pre-commit: change-scoped check\033[0m\n'
+
+if ! out=$(bash scripts/check.sh 2>&1); then
+  printf '%s\n' "$out"
+  printf '\n'
+  printf '\033[31m  commit blocked.\033[0m\n'
+  printf '  Fix what failed above. To skip deliberately: git commit --no-verify\n'
+  exit 1
+fi
+
+printf '%s\n' "$out" | tail -1

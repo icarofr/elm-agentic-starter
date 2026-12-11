@@ -1,0 +1,32 @@
+{
+  "name": "elm-agentic-starter",
+  "type": "module",
+  "scripts": {
+    "budget": "python3 scripts/budget.py report",
+    "build": "elm-pages build",
+    "check": "bash scripts/check.sh",
+    "format": "elm-format src app tests review/src canary/src --yes",
+    "format:check": "elm-format --validate src app tests review/src canary/src",
+    "hooks": "python3 scripts/install-hooks.py",
+    "ratchet": "python3 scripts/lint-ratchet.py",
+    "ratchet:write": "python3 scripts/lint-ratchet.py --write",
+    "review": "elm-review --config review",
+    "review:fix": "elm-review --config review --fix-all-without-prompting",
+    "self-test": "bash scripts/self-test.sh",
+    "start": "elm-pages dev",
+    "test": "elm-test",
+    "verify": "bash scripts/verify.sh"
+  },
+  "devDependencies": {
+    "elm": "^0.19.1-6",
+    "elm-format": "^0.8.8",
+    "elm-pages": "^3.6.0",
+    "elm-review": "^2.13.5",
+    "vite": "^7.3.7",
+    "elm-test": "^0.19.1-revision12",
+    "lamdera": "^0.19.3-1.5.0"
+  },
+  "dependencies": {
+    "@netlify/functions": "^5.2.0"
+  }
+}

@@ -1,0 +1,85 @@
+module Page.Account exposing (update, view)
+
+{-|
+
+@docs update, view
+
+-}
+
+import Design.Tokens as Tokens
+import Domain.Email as Email
+import Element exposing (Element)
+import Model exposing (AccountModel, Model, Msg(..))
+import Requests
+
+
+withAccount : Model -> (AccountModel -> AccountModel) -> Model
+withAccount model change =
+    { model | account = change model.account }
+
+
+update : Msg -> Model -> ( Model, Cmd Msg )
+update msg model =
+    case msg of
+        UpdatedEmailDraft value ->
+            ( withAccount model (\account -> { account | draft = value, error = Nothing })
+            , Cmd.none
+            )
+
+        ClickedSaveAccount ->
+            case Email.fromString model.account.draft of
+                Ok email ->
+                    ( model, Requests.saveAccount email )
+
+                Err reason ->
+                    ( withAccount model (\account -> { account | error = Just reason })
+                    , Cmd.none
+                    )
+
+        SucceededSaveAccount email ->
+            ( withAccount model
+                (\account -> { account | email = Just email, draft = "", error = Nothing })
+            , Cmd.none
+            )
+
+        FailedSaveAccount reason ->
+            ( withAccount model (\account -> { account | error = Just reason })
+            , Cmd.none
+            )
+
+        ClickedSignOut ->
+            ( withAccount model (\account -> { account | email = Nothing }), Cmd.none )
+
+        _ ->
+            ( model, Cmd.none )
+
+
+view : Model -> Element Msg
+view model =
+    case model.account.email of
+        Nothing ->
+            signInForm model.account.draft model.account.error
+
+        Just email ->
+            Tokens.row
+                [ Tokens.p (Email.toString email)
+                , Tokens.button ClickedSignOut "Sign out"
+                ]
+
+
+signInForm : String -> Maybe String -> Element Msg
+signInForm draft error =
+    Tokens.column
+        [ Tokens.textInput
+            { onChange = UpdatedEmailDraft
+            , text = draft
+            , label = "Email"
+            }
+        , Tokens.button ClickedSaveAccount "Save"
+        , case error of
+            Nothing ->
+                Element.none
+
+            Just reason ->
+                Tokens.p reason
+        ]

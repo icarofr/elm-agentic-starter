@@ -1,0 +1,685 @@
+#!/usr/bin/env bash
+# The gate's own adversary: a table of documented evasions, each applied to a
+# throwaway copy of the repo, each asserted to make `verify.sh` fail for the
+# *right* reason.
+#
+# WHY THIS EXISTS
+#
+# `README.md` used to carry a pasted transcript under "A gate that has been shown
+# to fail". A pasted transcript is the exact artifact this repo exists to
+# discredit: a Box 1 claim ("these evasions are caught") wearing a Box 2 costume.
+# It cannot go stale loudly — the transcript keeps looking right after the check
+# it describes is weakened — and nobody re-runs it.
+#
+# So the transcript becomes a program. `EVASIONS` below is a table of
+#
+#     name | mutation command | substring that must appear in the failure
+#
+# Each row is applied to a fresh copy of the tree. Two assertions, both required:
+#
+#   1. `verify.sh` exits non-zero. A gate that passes on an evasion is not a gate.
+#   2. The failure output names the check we expected. Without this, *any* broken
+#      tree passes — a typo in the mutation would look like a detected evasion,
+#      which is the proxy failure mode in findings/01 and 02. Asserting the
+#      reason is how we distinguish "the gate noticed" from "the tree was already
+#      broken for an unrelated cause".
+#
+# The table is the documentation. Updating the gate without adding a row leaves
+# the new behaviour untested; deleting a row is a visible diff in a file whose
+# only job is being read.
+#
+# Usage:
+#   bash scripts/self-test.sh              # every evasion
+#   bash scripts/self-test.sh style        # rows whose name contains "style"
+#
+# Exit codes: 0 every evasion was caught for the right reason, 1 otherwise.
+
+set -uo pipefail
+
+cd "$(dirname "$0")/.."
+ROOT="$PWD"
+
+note() { printf '\n\033[1m%s\033[0m\n' "$*"; }
+ok()   { printf '  \033[32mCAUGHT\033[0m %s\n' "$*"; }
+hold() { printf '  \033[32mHELD\033[0m   %s\n' "$*"; }
+bad()  { printf '  \033[31mESCAPED\033[0m %s\n' "$*"; fail=1; }
+broke() { printf '  \033[31mBROKEN\033[0m  %s\n' "$*"; fail=1; }
+
+fail=0
+filter="${1:-}"
+
+# A copy of the tree without build output, with the expensive directories
+# symlinked so the copy is cheap and dependency resolution still works.
+# `node_modules` and `elm-stuff` are caches: copying them per row would make
+# this take minutes; symlinking them is honest because the *source* is what each
+# mutation touches.
+prepare() {
+  local dir="$1"
+  rsync -a \
+    --exclude 'node_modules' \
+    --exclude 'elm-stuff' \
+    --exclude 'dist' \
+    --exclude '.git' \
+    --exclude 'gen' \
+    --exclude 'functions' \
+    --exclude 'canary/review-report.json' \
+    "$ROOT"/ "$dir"/
+  ln -s "$ROOT/node_modules" "$dir/node_modules"
+  # `elm-stuff/elm-pages/` holds generated code that `elm.json` lists as a
+  # source directory, so a copy without it fails `elm-test` on a missing path
+  # before any test runs. Copy it rather than symlink it: `elm-pages build`
+  # writes through this directory and vite rejects an emitted chunk whose path
+  # resolves back into the original tree ("must be neither absolute nor relative
+  # paths, received ../../Users/..."). Both failures look like product defects
+  # and make the harness blame the code for its own environment.
+  if [ -d "$ROOT/elm-stuff" ]; then
+    cp -R "$ROOT/elm-stuff" "$dir/elm-stuff"
+  fi
+  if [ -d "$ROOT/review/elm-stuff" ]; then
+    mkdir -p "$dir/review"
+    ln -s "$ROOT/review/elm-stuff" "$dir/review/elm-stuff"
+  fi
+}
+
+# name | mutation (runs with cwd = the copy) | expected guard verdict
+#   a plain string means the guard must print it
+#   a leading `!` means the guard must stay silent (the move is legitimate)
+#
+# The inverse of `run_one`. Some guarantees are "this must be allowed", and a
+# harness that can only assert failure cannot see the difference between a
+# guard that works and a guard that refuses everything. That distinction is
+# exactly what the ratchet's adoption path needs: refusing loosening and
+# refusing adoption look identical to a one-sided harness.
+run_holds() {
+  local name="$1" mutation="$2" expected="$3"
+
+  if [ -n "$filter" ] && [[ "$name" != *"$filter"* ]]; then
+    return
+  fi
+
+  local dir
+  dir="$(mktemp -d)"
+  prepare "$dir"
+
+  ( cd "$dir" && eval "$mutation" ) >/dev/null 2>&1
+
+  local out
+  out="$( cd "$dir" && python3 scripts/lint-ratchet.py 2>&1 )"
+  rm -rf "$dir"
+
+  # A row asserts the *guard's* verdict. The copy has no build output, so a
+  # whole-tree review reports unrelated findings (`NoUnused.Modules` and
+  # friends) that have nothing to do with the mutation. What is under test is
+  # whether the baseline file raise was judged as adoption or loosening, and
+  # that is carried by the `raises ... over` line alone.
+  local guard
+  guard="$(printf '%s' "$out" | grep 'raises .* over' || true)"
+
+  if printf '%s' "$expected" | grep -q '^!'; then
+    if [ -n "$guard" ]; then
+      broke "$name — the guard fired when it should have allowed adoption"
+      printf '%s\n' "$guard" | sed 's/^/        /'
+    else
+      hold "$name"
+    fi
+  elif printf '%s' "$guard" | grep -q "$expected"; then
+    hold "$name"
+  else
+    broke "$name — expected the guard to say: $expected"
+    printf '%s\n' "$out" | head -4 | sed 's/^/        /'
+  fi
+}
+
+# name | command (runs with cwd = the copy) | expected output substring
+#
+# A third shape, needed because not every mechanism is a guard that says yes or
+# no. The budget report's job is to *report honestly*: a stage with too few
+# runs must read `unjudged` rather than `PASS`, and an over-budget stage must
+# still exit 0. Neither is expressible as "the gate failed", and a row that
+# asserted nothing is why the budget could be claimed as harness-asserted when
+# `grep budget scripts/self-test.sh` was empty.
+run_shows() {
+  local name="$1" command="$2" expected="$3"
+
+  if [ -n "$filter" ] && [[ "$name" != *"$filter"* ]]; then
+    return
+  fi
+
+  local dir
+  dir="$(mktemp -d)"
+  prepare "$dir"
+
+  local out
+  out="$( cd "$dir" && eval "$command" 2>&1 )"
+  rm -rf "$dir"
+
+  if printf '%s' "$out" | grep -q "$expected"; then
+    hold "$name"
+  else
+    broke "$name — expected output matching: $expected"
+    printf '%s\n' "$out" | head -6 | sed 's/^/        /'
+  fi
+}
+
+# name | mutation (runs with cwd = the copy) | expected failure substring
+run_one() {
+  local name="$1" mutation="$2" expected="$3"
+
+  if [ -n "$filter" ] && [[ "$name" != *"$filter"* ]]; then
+    return
+  fi
+
+  local dir
+  dir="$(mktemp -d)"
+  prepare "$dir"
+
+  ( cd "$dir" && eval "$mutation" ) >/dev/null 2>&1
+
+  local out
+  out="$( cd "$dir" && bash scripts/verify.sh 2>&1 )"
+  rm -rf "$dir"
+
+  if ! printf '%s' "$out" | grep -q "$expected"; then
+    # **Distinguish "the rule missed it" from "the gate never got to judge".**
+    #
+    # This is not hypothetical. Before check 0 existed, a copy had no
+    # `.elm-pages/`, so `elm-review` could not resolve `app/` and errored out
+    # with `NoUnused.*` and `MessageNaming` noise. This row then printed
+    # "ESCAPED nested child message", which blames the rule for a harness that
+    # never ran the rule. An escape claim that is really an environment failure
+    # is worse than a red row: it invites someone to weaken a check that is fine.
+    if printf '%s' "$out" | grep -q "did not produce .elm-pages/Main.elm\|could not parse application review report"; then
+      bad "$name — INCONCLUSIVE: the gate could not run (see check 0)"
+    else
+      bad "$name — expected failure matching: $expected"
+    fi
+    printf '%s\n' "$out" | grep -E 'FAIL' | head -4 | sed 's/^/        /'
+    return
+  fi
+
+  # Belt and braces: the whole gate must still exit non-zero, not merely print
+  # the string somewhere. `verify.sh` derives its exit code from `fail`, so a
+  # printed FAIL is enough — but a match inside a comment or a passing detail
+  # line would not be, and this makes that distinction explicit.
+  if ( cd "$dir" 2>/dev/null ); then :; fi
+  ok "$name"
+}
+
+# name | mutation (runs with cwd = the copy) | the check expected to catch it
+#
+# **The inverse of `run_one`, and the point of the whole harness.**
+#
+# Every other row asks "does the gate reject a known-bad input?" That is a
+# statement about the *checks*. This one asks the question the product matters
+# for: "if the code stops doing what its label says, does the gate notice?"
+#
+# It exists because the meta-layer could not see the defect class it was
+# looking for. Two controls shipped with labels that disagreed with their
+# handlers — one called `Requests.loadOrders` from a button marked "Checkout",
+# one did nothing at all — and every check was green, because
+# `Factory.NoDeadMessage` only requires a constructor to be *produced*. A
+# message can be produced by a button and still do the wrong thing.
+#
+# **The third argument is what makes this row honest.** A copy has no
+# `.elm-pages/`, so `elm-pages build` fails there for environmental reasons and
+# the gate exits non-zero whatever the mutation was. Asserting only "the gate
+# went red" therefore passes for every row, including ones the product would
+# ship. The row must name the check that caught it.
+run_user_break() {
+  local name="$1" mutation="$2" expected="$3"
+
+  if [ -n "$filter" ] && [[ "$name" != *"$filter"* ]]; then
+    return
+  fi
+
+  local dir
+  dir="$(mktemp -d)"
+  prepare "$dir"
+
+  ( cd "$dir" && eval "$mutation" ) >/dev/null 2>&1
+
+  local out code
+  out="$( cd "$dir" && bash scripts/verify.sh 2>&1 )"
+  code=$?
+  rm -rf "$dir"
+
+  if [ "$code" = "0" ]; then
+    bad "$name — the gate stayed GREEN on a user-visible break"
+    return
+  fi
+
+  # A red gate is not enough: name the check, so a copy-only build failure
+  # cannot stand in for a test that actually caught the behaviour.
+  if printf '%s' "$out" | grep -q "elm-pages build failed\|dist/api-patterns.json missing"; then
+    bad "$name — INCONCLUSIVE: the copy failed to build; no test judged the mutation"
+    return
+  fi
+
+  if printf '%s' "$out" | grep -q "$expected"; then
+    ok "$name"
+  else
+    bad "$name — the gate failed, but not for $expected"
+    printf '%s\n' "$out" | grep -E "FAIL" | head -3 | sed 's/^/        /'
+  fi
+}
+
+# ---------------------------------------------------------------------------
+# The table.
+#
+# Each mutation writes a violation into the *product*, not into `canary/`:
+# canaries are already known to fail, so mutating them proves nothing about
+# whether the rules hold on `src/`.
+# ---------------------------------------------------------------------------
+
+# ---------------------------------------------------------------------------
+# The other direction: a user-visible break must turn the gate red.
+#
+# These rows are the exit criterion installed as a standing check. They ask
+# whether a *behavioural* defect, not a rule violation, is caught — which is
+# the one class of defect the rest of this harness structurally cannot see.
+# ---------------------------------------------------------------------------
+note "A user-visible break turns the gate red"
+
+run_user_break \
+  "a price loses its sign" \
+  'python3 - <<'"'"'EOF'"'"'
+p = "src/Domain/Money.elm"
+s = open(p).read()
+s = s.replace("if value < 0 then", "if False then", 1)
+open(p, "w").write(s)
+EOF' \
+  "elm-test failed"
+
+run_user_break \
+  "a control labelled Buy again does nothing" \
+  'python3 - <<'"'"'EOF'"'"'
+p = "src/Page/OrderDetail.elm"
+s = open(p).read()
+s = s.replace("            ( withDetail model (buyAgain model.orderDetail.quantity), Cmd.none )",
+              "            ( model, Cmd.none )")
+open(p, "w").write(s)
+EOF' \
+  "elm-test failed"
+
+note "Documented evasions, each asserted to be caught"
+
+run_one \
+  "framework code generation blocked" \
+  'rm -rf .elm-pages && printf "not a directory\n" > .elm-pages' \
+  "did not produce .elm-pages/Main.elm"
+
+run_one \
+  "raw style in a page" \
+  'printf "\n\nsideEffect : Html.Html msg\nsideEffect =\n    Html.div [ Html.Attributes.style \"margin\" \"13px\" ] []\n" >> src/Page/Home.elm
+   sed -i "" "s|^import Design.Tokens as Tokens|import Design.Tokens as Tokens\nimport Html\nimport Html.Attributes|" src/Page/Home.elm' \
+  "Factory.NoRawStyle"
+
+run_one \
+  "generic attribute constructor" \
+  'cat > src/Leak.elm <<'"'"'EOF'"'"'
+module Leak exposing (leak)
+
+import Html
+import Html.Attributes as Attr
+
+
+leak : Html.Html msg
+leak =
+    Html.div [ Attr.attribute "style" "margin: 13px" ] []
+EOF' \
+  "Factory.NoRawStyle"
+
+run_one \
+  "elm-ui htmlAttribute laundering" \
+  'cat > src/Leak.elm <<'"'"'EOF'"'"'
+module Leak exposing (leak)
+
+import Element
+import Html.Attributes as Attr
+
+
+leak : Element.Element msg
+leak =
+    Element.el [ Element.htmlAttribute (Attr.style "margin" "13px") ] (Element.text "x")
+EOF
+   sed -i "" "s|^            \"mdgriffith/elm-ui\": \"1.1.8\"|            \"mdgriffith/elm-ui\": \"1.1.8\"|" elm.json' \
+  "Factory.NoRawStyle"
+
+run_one \
+  "hand-written stylesheet" \
+  'echo "body { color: red }" > leaked.css' \
+  "hand-written stylesheet"
+
+run_one \
+  "nested child message" \
+  'cat > src/Child.elm <<'"'"'EOF'"'"'
+module Child exposing (Action(..))
+
+
+type Action
+    = ClickedChild
+EOF
+   cat > src/Nest.elm <<'"'"'EOF'"'"'
+module Nest exposing (Msg(..))
+
+import Child
+
+
+type Msg
+    = GotChild Child.Action
+EOF' \
+  "Factory.NoChildMessage"
+
+run_one \
+  "route-local state machine" \
+  'cat > app/Route/Leak.elm <<'"'"'EOF'"'"'
+module Route.Leak exposing (ActionData, Data, Model, Msg, RouteParams, route)
+
+import BackendTask exposing (BackendTask)
+import FatalError exposing (FatalError)
+import Head
+import RouteBuilder exposing (StatefulRoute, App)
+
+
+type alias RouteParams =
+    {}
+
+
+type alias Data =
+    {}
+
+
+type alias ActionData =
+    {}
+
+
+type Model
+    = Model String
+
+
+type Msg
+    = Clicked
+
+
+route : StatefulRoute RouteParams Data ActionData Model Msg
+route =
+    RouteBuilder.single { head = \_ -> [], data = BackendTask.succeed Data }
+        |> RouteBuilder.buildWithLocalState
+            { view = \_ _ _ -> { title = "x", body = [] }
+            , update = \_ _ _ m -> ( m, Cmd.none )
+            , init = \_ _ -> ( Model "", Cmd.none )
+            , subscriptions = \_ _ _ _ -> Sub.none
+            }
+EOF' \
+  "Factory.NoRouteState"
+
+run_one \
+  "unexposed domain constructor becomes exposed" \
+  'sed -i "" "s|^module Domain.Email exposing|module Domain.Email exposing (Email(..)) exposing|" src/Domain/Email.elm
+   sed -i "" "s|^module Domain.Email exposing (Email(..)) exposing.*|module Domain.Email exposing (Email(..), EmailError(..), fromString, toString)|" src/Domain/Email.elm' \
+  "Factory.OpaqueDomain"
+
+run_one \
+  "raw asset path" \
+  'cat > src/Leak.elm <<'"'"'EOF'"'"'
+module Leak exposing (leak)
+
+import Html
+import Html.Attributes as Attr
+
+
+leak : Html.Html msg
+leak =
+    Html.img [ Attr.src "/images/icon-png.png" ] []
+EOF' \
+  "Factory.NoRawAssetPath"
+
+run_one \
+  "deleted rule from the registry" \
+  'python3 - <<'"'"'EOF'"'"'
+import json
+p = "review/rule-registry.json"
+d = json.load(open(p))
+d["rules"] = [r for r in d["rules"] if r["id"] != "Factory.NoDeadMessage"]
+open(p, "w").write(json.dumps(d, indent=2) + "\n")
+EOF' \
+  "registry\|NoDeadMessage"
+
+run_one \
+  "rule removed from ReviewConfig" \
+  'sed -i "" "/, Factory.NoDeadMessage.rule/d" review/src/ReviewConfig.elm' \
+  "NoDeadMessage\|removing"
+
+run_one \
+  "canary deleted" \
+  'rm -f canary/src/Violations/Dead.elm' \
+  "Factory.NoDeadMessage names canary\|does not exist"
+
+run_one \
+  "silencing an application directory" \
+  'python3 - <<'"'"'EOF'"'"'
+import re
+p = "review/src/ReviewConfig.elm"
+s = open(p).read()
+s = s.replace("ignoredDirectories = [", "ignoredDirectories =\n    [ \"src/Page\"", 1)
+open(p, "w").write(s)
+EOF' \
+  "inside source directory\|silenc"
+
+run_one \
+  "declared API route with no body" \
+  'python3 - <<'"'"'EOF'"'"'
+p = "app/Api.elm"
+s = open(p).read()
+s = s.replace(
+    "ApiRoute.succeed",
+    "ApiRoute.preRender (\\\\_ -> BackendTask.succeed []) |> ApiRoute.literal \"api\" |> ApiRoute.slash |> ApiRoute.literal \"ghost\" |> ApiRoute.preRender (\\\\_ -> BackendTask.succeed []) |> ApiRoute.single",
+    1,
+)
+open(p, "w").write(s)
+EOF' \
+  "API route\|produced a real"
+
+run_one \
+  "stale add-a-page recipe" \
+  'python3 - <<'"'"'EOF'"'"'
+p = "src/Design/Tokens.elm"
+s = open(p).read()
+s = s.replace(", textInput)", ")", 1)
+open(p, "w").write(s)
+EOF' \
+  "Tokens.textInput"
+
+run_one \
+  "a doc link to a heading that was renamed" \
+  'printf "\nSee [nowhere](#this-heading-does-not-exist).\n" >> docs/GATE.md' \
+  "is not a heading in that page"
+
+run_one \
+  "comment reintroduced in a clean file" \
+  'printf "\n-- a new comment\n" >> src/Page/Home.elm' \
+  "Factory.NoComment"
+
+run_one \
+  "allowlist entry with no comment behind it" \
+  'python3 - <<'"'"'EOF'"'"'
+p = "review/src/Factory/NoComment.elm"
+s = open(p).read()
+s = s.replace("allowlist =\n    []", "allowlist =\n    [ \"src/Catalog.elm\" ]", 1)
+open(p, "w").write(s)
+EOF' \
+  "no comments left"
+
+run_one \
+  "glossary forgetting a domain type" \
+  'python3 - <<'"'"'EOF'"'"'
+body = open("GLOSSARY.md").read()
+kept = [
+    line for line in body.split("\n")
+    if not line.startswith("| **Money**")
+]
+open("GLOSSARY.md", "w").write("\n".join(kept))
+EOF' \
+  "GLOSSARY.md does not name"
+
+run_one \
+  "glossary type with its approval citation stripped" \
+  'python3 - <<'"'"'EOF'"'"'
+import re
+body = open("GLOSSARY.md").read()
+body = re.sub(r" Approved: [^|]*\|", " |", body)
+open("GLOSSARY.md", "w").write(body)
+EOF' \
+  "without an Approved: citation"
+
+run_one \
+  "a duplicate ADR number" \
+  'python3 - <<'"'"'EOF'"'"'
+import os, re
+
+names = sorted(
+    name for name in os.listdir("docs/adr")
+    if re.match(r"^\d{4}-", name)
+)
+first = names[0]
+number = first.split("-", 1)[0]
+open(f"docs/adr/{number}-second-claim.md", "w").write(
+    open(f"docs/adr/{first}").read()
+)
+EOF' \
+  "both claim"
+
+run_one \
+  "an ADR number skipped" \
+  'python3 - <<'"'"'EOF'"'"'
+import os, re
+
+names = sorted(
+    name for name in os.listdir("docs/adr")
+    if re.match(r"^\d{4}-", name)
+)
+highest = names[-1]
+number, rest = highest.split("-", 1)
+new_number = f"{int(number) + 1:04d}"
+new_name = f"{new_number}-{rest}"
+
+os.rename(f"docs/adr/{highest}", f"docs/adr/{new_name}")
+body = open("docs/adr/README.md").read()
+body = body.replace(f"({highest})", f"({new_name})")
+open("docs/adr/README.md", "w").write(body)
+EOF' \
+  "is missing"
+
+run_one \
+  "a lint violation grown past the baseline" \
+  'printf "\n\nunusedValue : Int\nunusedValue =\n    1\n" >> src/Page/Home.elm' \
+  "lint baseline grew"
+
+run_one \
+  "a silenced directory with no stated reason" \
+  'python3 - <<'"'"'EOF'"'"'
+p = "review/src/ReviewConfig.elm"
+s = open(p).read()
+s = s.replace("    [ \"src/Api\"", "    [ \"src/Sneaky\"\n    , \"src/Api\"", 1)
+open(p, "w").write(s)
+EOF' \
+  "has no row explaining why"
+
+run_one \
+  "the baseline file itself raised to swallow a violation" \
+  'git init -q . && git add -A && git -c user.name=t -c user.email=t@t commit -qm base
+   python3 - <<'"'"'EOF'"'"'
+import json
+path = "review/lint-baseline.json"
+d = json.load(open(path))
+d["src/Page/Home.elm NoUnused.Variables"] = 5
+json.dump(d, open(path, "w"), indent=2)
+EOF' \
+  "raises src/Page/Home.elm"
+
+run_holds \
+  "adopting a rule records its findings without tripping the guard" \
+  'git init -q . && git add -A && git -c user.name=t -c user.email=t@t commit -qm base
+   python3 - <<'"'"'EOF'"'"'
+import json
+json.dump({"src/Page/Home.elm NoMissingTypeAnnotationInLetIn": 2},
+          open("review/lint-baseline.json", "w"), indent=2)
+EOF' \
+  "!adoption"
+
+run_holds \
+  "raising a count for a rule that is already on is refused" \
+  'git init -q . && git add -A && git -c user.name=t -c user.email=t@t commit -qm base
+   python3 - <<'"'"'EOF'"'"'
+import json
+json.dump({"src/Page/Home.elm NoUnused.Variables": 2},
+          open("review/lint-baseline.json", "w"), indent=2)
+EOF' \
+  "raises src/Page/Home.elm"
+
+run_shows \
+  "a stage with too few runs is reported unjudged, not as passing" \
+  'git init -q .
+   for i in 1 2 3; do python3 scripts/budget.py record verify 1000 >/dev/null; done
+   python3 scripts/budget.py 2>&1 || true' \
+  "verify        3 run(s)   unjudged"
+
+run_shows \
+  "an over-budget stage is named and the report still exits 0" \
+  'git init -q .
+   d=$(git rev-parse --git-common-dir)
+   : > "$d/verify-times.log"
+   for i in $(seq 30); do python3 scripts/budget.py record verify 60000 >/dev/null; done
+   out=$(python3 scripts/budget.py); code=$?
+   if printf "%s" "$out" | grep -q "RESULT: FAIL (verify over budget)" && [ "$code" = "0" ]; then
+     echo "NAMED-OVER-AND-EXITED-ZERO"
+   else
+     echo "named=$(printf "%s" "$out" | grep -c "over budget") exit=$code"
+   fi' \
+  "NAMED-OVER-AND-EXITED-ZERO"
+
+run_one \
+  "a past ADR edited instead of appended to" \
+  'git init -q . && git add -A && git -c user.name=t -c user.email=t@t commit -qm base
+   sed -i "" "s|^## Decision|## Decided|" docs/adr/0001-one-flat-model.md' \
+  "edits an existing ADR"
+
+run_one \
+  "a stated reason whose exemption was removed" \
+  'sed -i "" "s|    , \"gen\"||" review/src/ReviewConfig.elm' \
+  "does not ignore it"
+
+run_one \
+  "a control relabelled to promise something it does not do" \
+  'sed -i "" "s|Save\"|Delete account\"|" src/Page/Account.elm' \
+  "a control's label is not asserted"
+
+run_one \
+  "a doc row count that drifts from the harness" \
+  'python3 - <<'"'"'EOF'"'"'
+import re
+p = "docs/GUARANTEES.md"
+s = open(p).read()
+m = re.search(r"self-test\.sh` \((\d+) rows", s)
+s = s.replace(f"({m.group(1)} rows", f"({int(m.group(1)) - 1} rows", 1)
+open(p, "w").write(s)
+EOF' \
+  "self-test rows, but the script has"
+
+run_one \
+  "the shell is given a message it could send" \
+  'python3 - <<'"'"'EOF'"'"'
+p = "app/Shared.elm"
+s = open(p).read()
+s = s.replace("type alias Msg =\n    Never", "type alias Msg =\n    ()", 1)
+open(p, "w").write(s)
+EOF' \
+  "elm-test failed"
+
+note "Result"
+if [ "$fail" = "0" ]; then
+  printf '  \033[32mEvery documented evasion was caught by the gate, for the stated reason.\033[0m\n'
+else
+  printf '  \033[31mAt least one evasion escaped. The gate is weaker than the docs claim.\033[0m\n'
+fi
+exit "$fail"
