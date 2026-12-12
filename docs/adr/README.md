@@ -38,3 +38,4 @@ line, and passes one that only adds.
 | [0020](0020-labels-are-claims.md) | A control's label is a claim a test must hold | adding or renaming a button |
 | [0021](0021-sequences-are-a-test-shape.md) | A sequence is a test shape; one step cannot see history | a test passes but the flow is wrong |
 | [0022](0022-a-row-must-name-its-mutant.md) | A row must name the test that catches its mutant | the harness says CAUGHT but the reason is wrong |
+| [0023](0023-name-what-you-trust.md) | The report must name what it trusts | asking what a Box 3 row actually guarantees |

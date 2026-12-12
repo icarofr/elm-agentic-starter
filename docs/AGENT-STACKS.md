@@ -248,3 +248,81 @@ that bridge agents and human intent via formal verification". Bridging intent is
 a *specification* problem, and specifications are still written by people. What
 an agent can do is grind a proof once the Theorem is stated — which is Penner's
 own point 7, and it argues for agents in verification, not for a verdict on Elm.
+
+## CleverLang and Bend2: what Penner points at
+
+Asked what "seizing the moment" looks like, the answer was two languages. Both are
+real, both shipped in 2026, and both are worth knowing. Neither is an answer to
+the question the thread started from, which was how agents should write **UI**.
+
+| | CleverLang 0.1 | Bend 2.0.41 |
+| --- | --- | --- |
+| Domain | systems language, a C replacement | parallel compute, CPU/GPU kernels |
+| Core idea | a `law` beside a function, proved for **every** input, or the exact counterexample returned | dependent types; `law` + a `def` that proves it, checked before execution |
+| Maturity | beta, Dec 2026; no package registry yet | beta; 1,489 packages, but one publisher owns half and many are sourceless |
+| Absent | registry, incremental adoption | formatter, test runner, debugger, profiler, REPL; no `F64`, no mutual recursion, 247-word call limit |
+| UI story | none | none |
+
+### The one idea worth taking is `clever trust`
+
+CleverLang prints, per build, an itemised report: what is `proven` (and by which
+kernel), what is `checked` (remaining trap sites, by reason), what is `tested`
+(unproven passes, differentially), what is `assumed` (`extern` C, `unsafe`,
+unproven laws), and what is `trusted` (Lean kernel, C compiler, linker, CPU).
+
+That is **this repo's three boxes, generated instead of written by hand.** Box 1 /
+Box 2 / Box 3 is the same taxonomy — enforced / checked / claimed — and
+`docs/GUARANTEES.md` is the manual report. CleverLang makes the question the
+compiler answers, so it cannot drift. That is a genuinely better arrangement than
+this repo's, for the checks this repo has.
+
+It also names the thing this repo leaves implicit: **listing what you still have
+to trust is part of the proof.** `clever trust` ends with the C compiler, the
+linker and the CPU. This repo's Box 3 rows do not say "the Elm compiler is
+trusted, and it is a compiler written by hand". ADR 0023 adds that.
+
+### Why neither is the bet to make
+
+**CleverLang** is honest that it is not production-ready: 0.1 beta, small
+ecosystem, no registry. Its `law` model fits pure integer and bitwise code —
+parsers, codecs, crypto, buffers. It has no story for a UI, a route, a form, or a
+rendered control, which is the entire surface this repo is about.
+
+**Bend2** is the cautionary one. Its own documentation states:
+
+> Outside the kernel, the compiler is 99% AI-written and unaudited, so a compiler
+> bug can still miscompile a proved source program.
+
+and
+
+> Bend's default checker (`bend.ts`) is unverified. Running `bend --verdict`
+> rechecks proofs with a small kernel … However, the elaboration pass from source
+> into that kernel is unproved.
+
+That disclosure is admirable and it is disqualifying as a bedrock: the proof is
+only as strong as the elaboration pass that carries your source into the kernel,
+and that pass is unproved. A "proven" Bend law therefore rests on an unaudited
+AI-written compiler — which is the exact trust shape this repo exists to avoid.
+
+### What that says about the original claim
+
+Penner's thread was about UI architecture: TEA versus Effect UI, verification
+versus soundness. His answer to "what does seizing the moment look like" points
+at a **systems language** and a **GPU language**. Both are interesting; neither
+addresses the problem the thread was arguing about.
+
+The honest reading is that the thread's real subject — how an agent writes a UI
+whose correctness is checkable — has one shipped answer in 2026 and it is called
+Effect UI, which is TEA in TypeScript. The two named languages are answers to
+different questions: how to write verified *kernels*, and how to write verified
+*systems code*. Those are good questions. They are not this one.
+
+### Taken, and refused
+
+| Idea | Verdict |
+| --- | --- |
+| `clever trust`-style per-build report of proven / checked / tested / assumed / trusted | **Taken** — ADR 0023. `GUARANTEES.md` is the static version; the gap is that it is hand-written. |
+| A `law` next to a function with the breaking input returned | **Refused for now** — no Elm equivalent exists, and the Box 1 residue is genuinely smaller here because the compiler already refuses the shapes a law would state. Recorded as a real gap, not a win. |
+| Capability budgets (`caps = []`) on dependencies as a build error | **Partially taken** — check 5 already forces every direct dependency to be triaged; what it does not do is bound what the package may *do*. Elm packages cannot contain JS or ports, so the risk class is largely absent. |
+| `Secret` types for constant-time code | **N/A** — no crypto surface here. |
+| Dependent types | **Refused** — this is the real cost in `docs/WHY-NOT-ELM.md`, not something a check can substitute for. |

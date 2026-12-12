@@ -228,3 +228,38 @@ Two artifacts exist only to stop this file from becoming prose:
 Neither is run by `verify.sh`: both need a clean tree (self-test) or git history
 (guard), and a guard that fires on a human's scratch branch teaches people to
 bypass it. They run in CI, where those preconditions hold.
+
+## Trusted: what the machine assumed
+
+Every claim above is a claim about the **Elm program**. None of them is a claim
+about the machine that runs it. This section is the bottom of the evidence chain,
+and it exists because a Box 3 row read alone implies a longer chain than is real
+([ADR 0023](adr/0023-name-what-you-trust.md)).
+
+| Trusted, and not checked by anything here | Consequence if it is wrong |
+| --- | --- |
+| **The Elm compiler** — hand-written, unaudited, not itself proved correct | a Box 3 row becomes false for the whole program at once. There is no check that can catch this from inside the language. |
+| **The JavaScript engine** — unverified | any behaviour, including a violated purity assumption, is possible below the generated code |
+| **`elm-test` and `elm-review`** — the judges of Box 2 | a row would pass because the judge is wrong, not because the code is right. `scripts/self-test.sh` mitigates the *rules*, not the runner |
+| **`npx`-fetched tooling** — resolved from the network at gate time | a supply-chain compromise in a dev dependency is outside every check that runs after it |
+| **The `--optimize` output** | the one measured hole is function equality: `_Utils_eqHelp` calls `_Debug_crash(5)`, and the throw survives optimization. See Box 1 |
+
+Two things this section is **not**:
+
+- It is not a reason to trust less in Box 3. It is the reason Box 3 is stated
+  about *source* rather than about reality. A proved-correct compiler would be a
+  stronger claim and does not exist for Elm.
+- It is not a gap a check can close from inside this repo. The one partial
+  mitigation available — pinning the toolchain by content hash and running the
+  gate offline — is not implemented, and claiming it without doing it is the
+  failure mode this file is written to prevent.
+
+The useful comparison is CleverLang, which generates this list per build with
+`clever trust` and ends it at the C compiler, the linker and the CPU. That is
+better, because a generated list cannot drift from what was actually assumed.
+This one is hand-written, so read it as a statement of intent that a reader
+should verify rather than a report that cannot lie.
+
+**Predictions, not proofs.** A Box 3 row says "the source cannot express this
+mistake". It does not say "you will not observe the mistake". Those are different
+claims, and only the first one is true here.
