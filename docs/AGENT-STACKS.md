@@ -160,3 +160,58 @@ registered fails check 2.
 Where this repo is honestly behind the thread's stack: browser-level end-to-end
 tests (see `docs/COMPARISON.md`), and the absence of shrinking/replay in the
 sequence suite. Both are recorded rather than argued away.
+
+## The strongest objection, and why it is right
+
+On 2026-12-12 Robert Penner argued that Elm "is missing the moment", and that
+"the future belongs to languages that bridge agents with human intent via formal
+verification and intuitive semantics". It is the best version of the case
+against this repo, so it deserves a real answer rather than a restatement of the
+verdict above.
+
+**Where it is correct.** Elm's guarantees are *soundness*-shaped: a well-typed
+program does not go wrong. They are not *specification*-shaped: they say nothing
+about whether the program does the right thing. `Cmd` does not carry a response
+type, so a defect at an integration boundary typechecks — see
+[WHY-NOT-ELM.md](WHY-NOT-ELM.md). A tool that checks intent against code would
+catch that class today. This repo catches some of it with a custom check
+(`scripts/verify.sh` check 8) and catches almost none of it by default.
+
+**Where it is not.** The argument leans on Elm being stalled. It is not:
+
+| Signal | Date | What it shows |
+| --- | --- | --- |
+| 0.19.2, 0.19.3 | Jul, Oct 2026 | a resumed release cycle after five quiet years |
+| 0.19.4-beta | 3 Dec 2026 | compile time on an 850k-line app: 2.840s → 1.890s |
+| Effect UI, public preview | 26 Nov 2026 | the Elm Architecture, shipped for TypeScript |
+
+That last row is the objection answering itself. Effect UI's own description:
+"a frontend library built on Effect **and the Elm Architecture** … Each Component
+has its own Model, Messages, `update` and `view`. … If you also use Effect on the
+server, the same programming model carries across the whole stack."
+
+So the most sophisticated agent-facing UI stack released this quarter is an
+implementation of the thing this repo is written in. The `.model / .update /
+.view` split, messages as data, effects as values — that is TEA, and it is TEA
+because nothing better has been found in fifteen years. What Effect UI adds is
+real and is not nothing: a runtime typed effect system, DevTools with time travel
+and an MCP server for agents, a host abstraction spanning DOM/terminal/native,
+and a typed router. Those are genuine advantages, and two of them (agent-readable
+runtime state, multi-host) have no Elm equivalent here.
+
+**What that implies for the decision.** "Missing the moment" conflates *the
+language* with *the tooling ecosystem*. The moment is real; it is being built on
+Elm's ideas, in a language that needs a library to express them. The honest
+reading is not "Elm loses" but "Elm is the substrate these tools are
+re-deriving, and it has no runtime to instrument". That is a *tooling* gap, not
+a semantics gap, and it is closeable in principle — Elm's purity makes an
+equivalent DevTools protocol cheap, because every transition is already a pure
+function over a serialisable model.
+
+The claim worth rejecting outright is that correctness "requires superpowered
+types far beyond what Elm can provide". Penner's own framing points the other
+way: if the goal is *all programs ever written are correct*, the free proofs are
+the ones a language author gives you, and that is exactly the trade this repo
+makes. What Elm cannot do is prove properties *specific to an email inbox* — and
+neither can a type-directed agent tool, which is why every stack in this document
+still ends up writing tests.
