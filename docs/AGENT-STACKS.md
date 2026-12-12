@@ -215,3 +215,36 @@ the ones a language author gives you, and that is exactly the trade this repo
 makes. What Elm cannot do is prove properties *specific to an email inbox* — and
 neither can a type-directed agent tool, which is why every stack in this document
 still ends up writing tests.
+
+### His eight points, scored against this repo
+
+The follow-up thread is stronger than the original tweet, because it argues
+specifics. Each point is scored for *this repository*, not for Elm in the
+abstract.
+
+| # | His claim | Verdict here |
+| --- | --- | --- |
+| 2 | Soundness is not correctness; "never crash" oversells | **Right, and it hit a real sentence.** `docs/GUARANTEES.md` said "No runtime exceptions" as a Box 3 guarantee. Function equality throws in an `--optimize` build — measured, not argued — and is now Box 1 with the reproduction. Infinite loops are a second hole; Elm has no termination checking. |
+| 2 | Soundness does not cover value-dependent or temporal constraints | **Right, and it is why `Box 1` exists.** "Non-negative balance", "no error shown after a success", "an order is bought once per click" are all Box 1 here. `Domain.Money` and the sequence suite cover *some* of them; the doc says which and marks the rest. |
+| 3 | Testing and proving do not split cleanly; proving finds bugs | **Agreed, no defence offered.** This repo's own evidence is the same: writing a sequence assertion found a user-visible bug that 51 passing tests missed. |
+| 4 | "Proof by contradiction" misnames falsification | **Right on the terminology, and this repo does not claim otherwise.** A passing suite here is a record of surviving falsification attempts, not a proof — which is why `tests/SequenceTest.elm` exists as a *separate* shape rather than a bigger single-step suite. ADR 0021 states the surviving-suite position, but its "50 tests" count was wrong (the suites held 48 at the time); that is now appended to ADR 0021 as a correction. |
+| 5 | An inbox has real theorems; his examples are exactly state transitions | **Right, and this is the sharpest point against Elm.** "Sending removes the draft" is a temporal invariant. Elm cannot state it in a type. This repo answers with `tests/SequenceTest.elm` — an *example-based substitute*, not a proof, and it is now labelled that way in `docs/GUARANTEES.md` rather than left to sound stronger than it is. |
+| 6 | Lean/Rocq are not "Elm with fancier types" | **Conceded.** Dependent types, termination checking, and a small trusted kernel are different machinery. The essay's line is a rhetorical shortcut; the tank/Civic analogy is fair. |
+| 7 | 2012-era difficulty is stale, and AI pairs well with proof checkers | **Right, and it is the strongest pro-AI argument in the thread.** A proof checker gives an agent a hard, local, cheap-to-evaluate signal — which is the same property this repo exploits by making `verify.sh` fail closed. The difference is that a checker validates *specifications*, and the spec is the part no tool here can supply. |
+| 8 | A closed compiler blocks contracts, refinement types, verification hooks | **Right, and it is a real ceiling.** No refinement types means `Email` is opaque-by-convention rather than `{ s : String | isEmail s }`. |
+
+Two of these are not arguable and were fixed in the docs rather than rebutted:
+the crash claim in point 2, and the labelling of the sequence suite in point 5.
+
+What survives in Elm's favour is narrower than "proofs for free" suggests. The
+honest statement is: **the compiler removes entire bug classes for every program,
+and says nothing about whether your program is the one you wanted.** That is
+exactly the split `Box 3` versus `Box 1` draws here, and it is why this repo
+spends its effort on the Box 1 boundary — checks, sequences, contracts — instead
+of claiming the compiler already covered it.
+
+The one point where the thread does not land: "the future belongs to languages
+that bridge agents and human intent via formal verification". Bridging intent is
+a *specification* problem, and specifications are still written by people. What
+an agent can do is grind a proof once the Theorem is stated — which is Penner's
+own point 7, and it argues for agents in verification, not for a verdict on Elm.

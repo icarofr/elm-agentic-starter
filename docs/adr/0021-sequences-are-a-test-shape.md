@@ -66,3 +66,18 @@ field nobody renders is not a defect — that rule is ADR 0020's, applied here.
   The short verdict: the catalogue is 69 languages reconstructing, for other
   runtimes, properties Elm's compiler provides; the one idea worth importing was
   the test shape, and it was.
+
+## Corrections
+
+Corrected on 2026-12-12 by ADR 0022. This ADR says "the repo had 50 tests" and
+"every one of the 50 tests stayed green". Counted at the parent of the commit
+that wrote this ADR, the suites held **48** tests (Domain 8, View 22, Update 13,
+Contract 4, Never 1), and 51 at the commit itself counting later additions. The
+number was wrong when it was written, not stale.
+
+The claim it supports is unaffected — no test combined a failure with a success,
+so the stale field was invisible — but a count is checkable and this one was not
+checked. `docs/GUARANTEES.md` no longer repeats it; it states the property
+("every test applied exactly one message") instead of a number that can drift.
+The row guarding this is also pinned to the name of the sequence test that
+catches the mutant, so it can no longer pass for the wrong reason.

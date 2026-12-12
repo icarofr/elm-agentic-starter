@@ -21,7 +21,7 @@ A guarantee listed without a box is a guarantee you are trusting.
 | Guarantee | Mechanism |
 | --- | --- |
 | No `null`, no `undefined` | the language has no such value |
-| No runtime exceptions | no `throw`, and `Result` is the failure channel. The one hole a language can hand you is `Debug.todo`, which compiles and crashes at runtime; `NoDebug.TodoOrToString` (Box 2, applied to `src/` and `app/` by check 1) refuses it, and `NoDebug.Log` refuses `Debug.log` |
+| No runtime exceptions **from the language** | no `throw`, and `Result` is the failure channel. This is the claim Robert Penner correctly attacked on 2026-12-12, so it is stated precisely rather than as "Elm programs never crash". Verified by hand on 0.19.3, `--optimize`: comparing two functions with `(==)` compiles, and at runtime `_Utils_eqHelp` calls `_Debug_crash(5)` and throws. A production build keeps that throw (`prod.js` case 5). So there are two holes, not one: `Debug.todo`, which `NoDebug.TodoOrToString` (Box 2, check 1) refuses, and **function equality, which no check here refuses** — see Box 1. Not a hole: a JS `throw` from a port or from `Debug.crash` cannot be written, and value comparisons are total. |
 | Case analysis is total | a missing constructor branch is a compile error |
 | A view cannot execute an effect | `view` returns rendered output; a `Cmd` *constructed* inside it is discarded on return, and there is no way to hand one to the runtime |
 | An unexposed constructor cannot be forged | an opaque custom type's constructors are unreachable outside its module |
@@ -91,6 +91,19 @@ and stays silent on the recorded false-positive files.
 
 This is the residue. An agent must not assume any of it is enforced.
 
+- **Comparing two functions with `(==)` crashes a production build.** Measured on
+  0.19.3, `--optimize`: `(\x -> x) == (\x -> x)` compiles with no diagnostic, and
+  the emitted `_Utils_eqHelp` calls `_Debug_crash(5)` → `throw`. `compile` does
+  reject `compare` on non-`comparable` types, so the *ordering* operators are
+  safe; `(==)` is not. No rule here refuses it, and the compiler cannot be asked
+  to. This is why the Box 3 row says "no runtime exceptions *from the language*"
+  rather than "Elm programs never crash" — a distinction Robert Penner's critique
+  forced, correctly.
+- **Infinite loops and deep recursion.** Elm has no termination checking and no
+  TCO guarantee across mutually recursive definitions; a stack overflow is a
+  runtime exception the type system does not prevent. Rocq rejects a
+  non-terminating proof for exactly this reason.
+
 - **A bug that needs a sequence to appear.** `tests/SequenceTest.elm` drives
   ordered rounds, and the self-test harness plants a stale-error mutation the
   single-step suite cannot see. What is Box 1 is *coverage of sequences nobody
@@ -102,7 +115,14 @@ This is the residue. An agent must not assume any of it is enforced.
   purpose, and pins the failing test by name: an unanchored replacement also
   hits the type-into-draft branch, which a single-step test *does* cover, so the
   row passed without ever exercising the sequence suite
-  ([ADR 0022](adr/0022-a-row-must-name-its-mutant.md)). A
+  ([ADR 0022](adr/0022-a-row-must-name-its-mutant.md)).
+
+  **What the sequence suite is not:** a proof. It is example-based — eleven
+  hand-written flows, each asserting one rendered outcome. It cannot state
+  "sending a message always removes the draft"; it can only show that it did in
+  the orders someone thought of. Robert Penner's point 5 is right that these are
+  the interesting theorems, and right that Elm cannot express them as types.
+  Nothing here closes that gap; it narrows it, and says so. A
   property test cannot see history and a single-step test cannot see order, so
   the gate was blind to the whole class.
 
