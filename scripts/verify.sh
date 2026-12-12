@@ -789,10 +789,24 @@ else
   bad "elm-format found unformatted files (run: npm run format)"
 fi
 
-if npx --yes elm-test >/dev/null 2>&1; then
+# **Name the failing tests, not just the verdict.** A single "elm-test failed"
+# cannot tell one row from another: a mutant that the single-step suite catches
+# and one that only `SequenceTest` catches produce identical output. That
+# blinded exactly one row, which claimed to prove the sequence suite was load
+# bearing while an unanchored `sed` was really being caught by a single-step
+# test. Printing the failing test names lets a row assert *which* suite noticed.
+if elm_test_out="$(npx --yes elm-test 2>&1)"; then
   ok "elm-test passed"
 else
-  bad "elm-test failed"
+  failed_names="$(printf '%s' "$elm_test_out" | grep -E '^✗ ' | sed 's/^✗ //' | paste -sd '|' - | sed 's/|/, /g')"
+  # A compile failure is not a failed test, and calling it one hides which
+  # mechanism caught the mutant. `elm make failed` is what a type-level guard
+  # produces; a test name is what an assertion produces.
+  if printf '%s' "$elm_test_out" | grep -q 'elm make.*failed\|-- TYPE MISMATCH'; then
+    bad "elm-test did not compile: the type-level guard fired"
+  else
+    bad "elm-test failed: ${failed_names:-no test named}"
+  fi
 fi
 
 # ------------------------------------------------- 11. no hand-written CSS

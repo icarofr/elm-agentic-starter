@@ -345,7 +345,7 @@ s = open(p).read()
 s = s.replace("if value < 0 then", "if False then", 1)
 open(p, "w").write(s)
 EOF' \
-  "elm-test failed"
+  "elm-test failed: formats a negative amount with a leading sign"
 
 run_user_break \
   "a control labelled Buy again does nothing" \
@@ -356,7 +356,7 @@ s = s.replace("            ( withDetail model (buyAgain model.orderDetail.quanti
               "            ( model, Cmd.none )")
 open(p, "w").write(s)
 EOF' \
-  "elm-test failed"
+  "elm-test failed: buying after typing a quantity records the order and says so"
 
 note "Documented evasions, each asserted to be caught"
 
@@ -702,8 +702,8 @@ run_one \
 
 run_user_break \
   "state left stale across a successful save" \
-  'mutate "s|, error = Nothing }|}|" src/Page/Account.elm' \
-  "elm-test failed"
+  'mutate "s|email = Just email, draft = \"\", error = Nothing|email = Just email, draft = \"\"|" src/Page/Account.elm' \
+  "elm-test failed: a failed save, a successful save and a sign-out leave no error on screen"
 
 run_one \
   "a control relabelled to promise something it does not do" \
@@ -730,7 +730,7 @@ s = open(p).read()
 s = s.replace("type alias Msg =\n    Never", "type alias Msg =\n    ()", 1)
 open(p, "w").write(s)
 EOF' \
-  "elm-test failed"
+  "elm-test did not compile: the type-level guard fired"
 
 note "Result"
 if [ "$fail" = "0" ]; then

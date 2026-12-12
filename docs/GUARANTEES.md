@@ -95,9 +95,14 @@ This is the residue. An agent must not assume any of it is enforced.
   ordered rounds, and the self-test harness plants a stale-error mutation the
   single-step suite cannot see. What is Box 1 is *coverage of sequences nobody
   wrote*: eleven tests cover the flows that exist, not every interleaving. The
-  audit is worth keeping: before `SequenceTest`, **all 50 tests in `tests/` were
-  single-step**, and removing `error = Nothing` from the save-success branch left
-  every one of them green while a user saw `boom` after saving successfully. A
+  audit is worth keeping: before `SequenceTest`, **every test in `tests/` applied
+  exactly one message**, and removing `error = Nothing` from the save-success
+  branch left all 51 of them green while a user saw `boom` after saving
+  successfully. The row that guards this is anchored to that one branch on
+  purpose, and pins the failing test by name: an unanchored replacement also
+  hits the type-into-draft branch, which a single-step test *does* cover, so the
+  row passed without ever exercising the sequence suite
+  ([ADR 0022](adr/0022-a-row-must-name-its-mutant.md)). A
   property test cannot see history and a single-step test cannot see order, so
   the gate was blind to the whole class.
 
