@@ -100,12 +100,42 @@ race with itself.
 A `run_user_break` row now plants the stale-error mutation and requires
 `elm-test failed`, so the sequence suite cannot be quietly deleted.
 
+## The strongest artefact in the thread: 44 traits
+
+`devinjameson/effect-traits` is the best thing in that list, and it is worth
+mapping rather than dismissing. It is 44 Markdown files in `.agents/traits/`, one
+coding preference each. Classified by what this repo already does with the same
+concern:
+
+| What the trait is actually about | Count | Where it goes here |
+| --- | --- | --- |
+| Effect-specific mechanics (`Effect.gen`, `yield*`, `Option`/`Either` combinators, tagged errors, array helpers) | 9 | no analogue; nothing to port |
+| Plain naming and layout taste (name options by purpose, separate top-level definitions, split components by role, name test harnesses by kind) | 18 | prose convention, same as theirs — `docs/coding-standards.md` covers the Elm spelling |
+| Already guaranteed by the language, so no rule can be written because the violation cannot be typed | 6 | `dispatch-unions-exhaustively` = `case`; `represent-missing-lookups-explicitly` = no `null`; `keep-predicates-pure`, `read-time-and-randomness-through-effect` = Box 3 |
+| Already enforced by a check here | 5 | `name-ui-messages-as-facts` = `Factory.MessageNaming`; `model-exclusive-phases-as-variants` = D4/`RemoteData`; `declare-each-list-once` = `rule-registry.json` + the derived export lists |
+| Effect or Effect-UI plumbing with no Elm meaning | 3 | n/a |
+| Elm makes the shape impossible or unnecessary | 3 | no ternary; constructors are global; modules auto-qualify |
+
+Zero of the 44 are a gap. That is not because they are bad — they are good, and
+several (`name-ui-messages-as-facts`, `model-exclusive-phases-as-variants`) are
+ideas this repo already implemented independently. It is because a trait list is
+what you write when the compiler will not hold the line for you.
+
+The structural difference is worth stating plainly: **a trait is prose an agent
+may or may not obey. A rule is a build that fails.** Their README concedes this —
+it says a rule renamed in `.agents/traits/` must update a line in `README.md` in
+the same commit, which is a convention. This repo's equivalent list
+(`review/rule-registry.json`) is read by the gate, and a rule module that is not
+registered fails check 2.
+
 ## What was not adopted, and why
 
-- **Effect + Effect-Traits** — 44 Markdown rules for writing Effect code
-  (`Effect.gen`, tagged errors, `Option` not `undefined`). Every rule listed maps
-  to something Elm's compiler already refuses to let you write. Adopting this
-  means adopting the host language too.
+- **Effect** — the runtime the traits are written for. It exists to make
+  TypeScript total: typed errors, no thrown exceptions, explicit dependencies.
+  Adopting it means adopting TypeScript, and the reason to adopt it is the reason
+  not to need it here.
+- **Effect-Traits** — mapped above. Zero gaps, because a trait list substitutes
+  for a compiler that will not enforce the list.
 - **alchemy, ultracite, oxlint, tsrs, effect-lsp** — a TypeScript toolchain. One
   `elm-review` over `src/` and `app/` replaces the class; note the repo's own
   `docs/COMPARISON.md` already scores zero-findings *ahead* of cookout's baseline.
