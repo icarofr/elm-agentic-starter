@@ -28,6 +28,7 @@ requiring a `Lint-approved-by:` trailer.
 | I need a design value | `src/Design/Tokens.elm` — the only module that chooses styling |
 | Is this repo as strong as the reference it is measured against? | `docs/COMPARISON.md` — one row per dimension, evidence per row |
 | Should we adopt some agent-language / TS tooling instead? | `docs/AGENT-STACKS.md` — the verdict, with what was taken and refused |
+| What does choosing Elm cost us? | `docs/WHY-NOT-ELM.md` — the edges where this stack loses |
 | Why are the docs shaped this way? | `docs/RETRO.md` — what agents actually spent tokens on |
 | I want to turn a rule on, or silencing one | `docs/adr/0015-zero-findings-over-a-ratchet.md`, `docs/lint-opt-outs.md` |
 | My change should not take 20s to check | `npm run check` — change-scoped (ADR 0016); `npm run verify` is the whole tree |
