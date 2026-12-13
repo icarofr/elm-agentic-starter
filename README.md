@@ -79,7 +79,7 @@ tests/                   40 tests: domain, update, view, contract, and the
 
 canary/                  deliberately-bad files; the gate requires them to fail
 scripts/                 verify.sh (the gate), check.sh (the change-scoped half),
-                         self-test.sh (29 documented evasions), and the checks it
+                         self-test.sh (44 documented evasions), and the checks it
                          calls: lint-ratchet, doc-integrity, adr-hygiene,
                          lint-opt-outs, budget, check-recipe, strip-comments,
                          install-hooks, lint-config-guard
@@ -88,11 +88,16 @@ index.js                 the framework's client entry point. The one JS file
                          this repo keeps, because elm-pages imports `/index`.
 ```
 
-There is no `style.css`, no `script/` codegen project, and no
-`custom-backend-task.*`. Each was starter scaffolding whose only effect was to
-contradict a rule this repo claims to enforce — the codegen emitted
-`Attr.style "color" "red"` and did not compile. Deleting them is check 11 plus a
-smaller tree.
+Styling is `elm-tailwind-classes` over a single `app/style.css`. That file holds
+only what Elm cannot express — `@theme` tokens, `body` typography, and (when a
+typeface is added) `@font-face` metric overrides — and check 11 allows it by
+literal path. Every colour, font, and radius name is declared there once and
+reached through the generated `Theme` module, so a misspelling does not compile.
+
+There is no `script/` codegen project and no `custom-backend-task.*`. Each was
+starter scaffolding whose only effect was to contradict a rule this repo claims
+to enforce — the codegen emitted `Attr.style "color" "red"` and did not compile.
+Deleting them is a smaller tree with no claims lost.
 
 ## What this is not
 

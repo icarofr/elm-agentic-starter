@@ -11,10 +11,10 @@ import Catalog
 import Design.Tokens
 import Domain.Order exposing (Order)
 import Effect
-import Element
 import FatalError exposing (FatalError)
 import Head
 import Head.Seo as Seo
+import Html
 import Model as AppModel
 import Page.OrderDetail as OrderDetail
 import Pages.Url
@@ -141,8 +141,6 @@ view _ _ model =
     { title = "Order"
     , body =
         [ Design.Tokens.layout
-            (Element.column [ Element.spacing 32, Element.width Element.fill ]
-                [ Element.map PagesMsg.fromMsg (OrderDetail.view model) ]
-            )
+            [ Html.map PagesMsg.fromMsg (OrderDetail.view model) ]
         ]
     }

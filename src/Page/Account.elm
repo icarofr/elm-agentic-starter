@@ -8,7 +8,7 @@ module Page.Account exposing (update, view)
 
 import Design.Tokens as Tokens
 import Domain.Email as Email
-import Element exposing (Element)
+import Html exposing (Html)
 import Model exposing (AccountModel, Model, Msg(..))
 import Requests
 
@@ -54,7 +54,7 @@ update msg model =
             ( model, Cmd.none )
 
 
-view : Model -> Element Msg
+view : Model -> Html Msg
 view model =
     case model.account.email of
         Nothing ->
@@ -67,7 +67,7 @@ view model =
                 ]
 
 
-signInForm : String -> Maybe String -> Element Msg
+signInForm : String -> Maybe String -> Html Msg
 signInForm draft error =
     Tokens.column
         [ Tokens.textInput
@@ -78,7 +78,7 @@ signInForm draft error =
         , Tokens.button ClickedSaveAccount "Save"
         , case error of
             Nothing ->
-                Element.none
+                Html.text ""
 
             Just reason ->
                 Tokens.p reason

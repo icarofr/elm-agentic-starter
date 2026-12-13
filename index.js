@@ -29,6 +29,18 @@
  * everything else: it must earn its place against the gates.
  */
 
+/**
+ * **The stylesheet, imported so Vite owns it.**
+ *
+ * This single import is what makes `app/style.css` part of the build graph: the
+ * production bundle fingerprints it, and dev HMR rewrites it in place. Loading
+ * the same file from a `<link>` in `elm-pages.config.mjs` instead was the
+ * original mistake — a second, untracked copy that no gate could see, which is
+ * why `headTagsTemplate` now emits no stylesheet link and check 11 fails if one
+ * reappears.
+ */
+import "./app/style.css";
+
 const config = {
     /**
      * Called once with the initialised `Elm.Main` app. Reserved for real

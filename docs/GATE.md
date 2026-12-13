@@ -10,7 +10,7 @@ column is the reason to keep it, not decoration.
 
 | # | Check | Prevents |
 | --- | --- | --- |
-| 0 | `elm-pages gen` produced `.elm-pages/Main.elm` | a fresh clone failing check 1 falsely: `.elm-pages/` is gitignored and is the only tree importing `app/Route/**`, so `NoUnused` reports all of `app/` as unused |
+| 0 | `elm-pages gen` produced `.elm-pages/Main.elm`, and `elm-tailwind-classes gen` produced `.elm-tailwind/Tailwind.elm` | a fresh clone failing check 1 falsely: both directories are gitignored and are listed in `source-directories`, so without them the tree does not compile and `NoUnused` reports all of `app/` as unused (ADR 0025) |
 | 1 | `elm-review --config review` over `src/` and `app/`, verdict from `--report json` | a violation written into the product; and a suppressed tree passing, because `elm-review suppress` exits 0 while findings exist |
 | 2 | Every registry rule is in `requiredRuleIds` **and** in `config` | deleting a rule from the config to get green |
 | 3 | Every canary fires its own rule; every `falsePositive` file is clean | a rule that stopped firing, and a rule that is over-broad |
@@ -21,13 +21,15 @@ column is the reason to keep it, not decoration.
 | 8 | Every declared API route wrote a real JSON body | `routes = []` next to a `fetch /api/orders`, which made the demo's happy path a 404 |
 | 9 | Every path cited in `docs/GUARANTEES.md` exists | evidence pointing at a file that was renamed or deleted |
 | 10 | `elm-format --validate` and `elm-test` | formatting drift, and a logic regression |
-| 11 | No `.css` file anywhere; no stylesheet `<link>` injected | the AST rule cannot see a stylesheet, so the claim needs a filesystem check |
+| 11 | Exactly one `.css` file exists, by literal path (`app/style.css`), imported by `index.js`; no stylesheet `<link>` injected | a second stylesheet is a style channel no rule sees, and a `<link>` is a copy the bundler does not own (ADR 0006) |
+| 11b | Every class in the built HTML has an **exact** rule in the built CSS, parsed by selector and unescaped, plus a surplus ratio | a class rendered and not styled: a `Tw.raw` naming no utility, or Tailwind's filesystem scan compiling the 14,700-line generated catalog into the bundle (175 KB before the fix). A substring check passes a stylesheet with `.border` deleted while `.border-t` remains (ADR 0024) |
+| 11c | `Tw.raw` appears only in `src/Design/Tokens.elm`, at most twice | an unguarded escape hatch is hand-written CSS with extra steps (ADR 0024) |
 | 12 | `docs/ADDING_A_PAGE.md` matches exports and routes | a recipe that sends an agent confidently down a path that does not compile |
 | 13 | The comment allowlist matches reality, both directions | a listed file with no comments left (the ratchet rotting into a record of work never done) |
 | 14 | Every doc pointer resolves | a renamed file costing an agent a full exploration loop, after which it distrusts the whole doc |
 | 15 | Every `src/Domain/` type is named in `GLOSSARY.md`, every entry marked `type` exists, and every `type` row carries an `Approved:` citation | the glossary becoming a snapshot of the day it was written, and a wrong authority being ignored thereafter |
 | 16 | No lint violation grows, keyed on `<file> <rule>` | a new violation paid for by deleting one elsewhere, and a rule turned on and then quietly regressing (ADR 0015) |
-| 17 | ADR numbers are unique, gapless, each with exactly one index row, and a past ADR is only ever appended to | two branches claiming the same number, a renumbered ADR silently losing a record, and an edit that rewrites what was decided |
+| 17 | ADR numbers are unique, gapless, each with exactly one index row; an edit that removes lines must carry a `Rewritten on YYYY-MM-DD, because …` header | two branches claiming the same number, a renumbered ADR losing a record, and history silently rewritten. The header is what distinguishes a declared correction from an erased one |
 | 18 | Every `ignoredDirectories` entry has a reason in `docs/lint-opt-outs.md`, and vice versa | a silent exemption, and a stated reason whose exemption was removed |
 
 ## The gate tests itself
@@ -35,9 +37,10 @@ column is the reason to keep it, not decoration.
 `scripts/self-test.sh` mutates a throwaway copy of the tree once per documented
 evasion and asserts the gate catches each one **for the stated reason**. A check
 that fails for the wrong reason is as bad as one that passes: it teaches you to
-distrust the gate. The table is 29 rows — 27 asserted to be caught, and 2
+distrust the gate. The table is 44 rows — 37 asserted to be caught, 2
 asserted to *hold* (a legitimate loosening the guard must not refuse, e.g.
-adopting a rule), because a harness that can only assert failure cannot tell a
+adopting a rule), 2 asserted to print an invariant, and 3 asserted to turn the
+gate red on a user-visible break — because a harness that can only assert failure cannot tell a
 working guard from one that refuses everything.
 
 `scripts/lint-config-guard.sh` compares the guard surface (rules, canaries,

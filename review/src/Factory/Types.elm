@@ -59,6 +59,5 @@ foreignRenderTypeNames : Set String
 foreignRenderTypeNames =
     Set.fromList
         [ "Html"
-        , "Element"
         , "Attribute"
         ]

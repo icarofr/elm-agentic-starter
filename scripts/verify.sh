@@ -62,6 +62,39 @@ else
 fi
 rm -f "$ROOT/.verify-gen.log"
 
+# **The typed Tailwind API is generated code too, and it must exist before the
+# gate reads a single Elm file.**
+#
+# `.elm-tailwind/` is gitignored and listed in `elm.json`'s `source-directories`,
+# so on a fresh clone the tree does not compile until it has been generated:
+# `import Tailwind` is a MODULE NOT FOUND, and checks 1, 3, 4, 10 and 11b all
+# fail for a reason that has nothing to do with the code under test.
+#
+# This is the same lesson as `elm-pages gen` above, one layer down, and it was
+# found the same way — by cloning. Generating it here means a fresh checkout and
+# a warm working copy produce the same verdict, which is the only property that
+# makes a gate worth trusting.
+#
+# Order matters: `gen` writes `.elm-tailwind/Tailwind.elm` *and* the safelist
+# Tailwind consumes, so it must precede every compile and every CSS check.
+if npx --yes elm-tailwind-classes gen >"$ROOT/.verify-tw.log" 2>&1 && [ -f "$ROOT/.elm-tailwind/Tailwind.elm" ]; then
+  ok "elm-tailwind-classes gen produced .elm-tailwind/Tailwind.elm"
+else
+  bad "elm-tailwind-classes gen did not produce .elm-tailwind/Tailwind.elm (see .verify-tw.log)"
+  sed -n '1,12p' "$ROOT/.verify-tw.log" | while IFS= read -r line; do printf '    %s\n' "$line"; done
+fi
+rm -f "$ROOT/.verify-tw.log"
+
+# The canary project imports the same generated API, because one of its
+# violations is a *computed* class — which cannot be written without the types.
+# It is a separate elm.json, so it needs its own copy. Same rule as above: the
+# tree under test must compile on a clone that has never built.
+if cp -R "$ROOT/.elm-tailwind/." "$ROOT/canary/.elm-tailwind/" 2>/dev/null && [ -f "$ROOT/canary/.elm-tailwind/Tailwind.elm" ]; then
+  ok "the canary project has the generated Tailwind API"
+else
+  bad "the canary project has no .elm-tailwind/Tailwind.elm, so check 3 cannot compile it"
+fi
+
 # ------------------------------------------------- 1. the real app passes too
 note "1. The application itself passes the rules"
 
@@ -810,35 +843,51 @@ else
 fi
 
 # ------------------------------------------------- 11. no hand-written CSS
-note "11. No hand-written stylesheet, and none injected"
+note "11. Exactly one stylesheet, and it is the sanctioned one"
 
 # **The hole this closes is the repo's own thesis, pointed at itself.**
 #
 # `Factory.NoRawStyle` is an elm-review rule: it walks Elm syntax. A `.css` file
-# is not Elm, so it was invisible to the rule, and the repo shipped one —
+# is not Elm, so it was invisible to the rule, and the starter shipped one —
 # `style.css` at the root, injected into every page by `headTagsTemplate` in
 # `elm-pages.config.mjs`. Its single declaration duplicated the body font that
-# `Design.Tokens.layout` already sets through elm-ui's typed `Font.family`.
+# `Design.Tokens.layout` already sets. Two sources of truth for one decision,
+# and the raw one sat outside every rule.
 #
-# That is the exact failure mode the three boxes exist to name: a Box 1 claim
-# ("no raw CSS") with a non-Elm bypass that no Box 2 check could see. A rule over
-# one syntax cannot cover a second syntax; only a check over the tree can.
+# That is the failure mode the three boxes exist to name: a Box 1 claim ("no raw
+# CSS") with a non-Elm bypass that no Box 2 check could see. A rule over one
+# syntax cannot cover a second syntax; only a check over the tree can.
 #
-# So: no `.css` file anywhere in the tree, and no stylesheet `<link>` in the
-# framework config. elm-ui generates its stylesheet from typed attributes at
-# build time, which is why the correct count here is zero rather than one.
+# **The correct count is now one, and it is a named file.**
+#
+# Moving to Tailwind v4 makes a stylesheet unavoidable: `@theme` registers design
+# tokens with Tailwind's engine, and no Elm value compiles to one. So the
+# question stopped being "how do we avoid a `.css` file" and became "how do we
+# make exactly one legal, and make a second impossible". The answer is a literal
+# allowlist of one path. A new stylesheet anywhere else fails here, by name, and
+# the failure says which path was added and which one is allowed.
+#
+# The allowlisted file is also the *only* place `Tw.raw` may appear (check 11c),
+# so the two escape hatches — raw CSS and a raw class string — are the same file
+# and one review looks at both.
 css_check=$(python3 - <<'CSSPY'
 import os, re
 
+ALLOWED = {"app/style.css"}
 problems = []
-skip_dirs = {"node_modules", "elm-stuff", "dist", ".git", ".elm-pages", "gen"}
+skip_dirs = {"node_modules", "elm-stuff", "dist", ".git", ".elm-pages", "gen",
+             ".elm-tailwind", ".netlify"}
 
 for dirpath, dirnames, filenames in os.walk("."):
     dirnames[:] = [d for d in dirnames if d not in skip_dirs]
     for name in filenames:
         if name.endswith(".css"):
             rel = os.path.join(dirpath, name)[2:]
-            problems.append("hand-written stylesheet " + rel)
+            if rel not in ALLOWED:
+                problems.append(
+                    "hand-written stylesheet " + rel
+                    + " (allowed: " + ", ".join(sorted(ALLOWED)) + ")"
+                )
 
 config = "elm-pages.config.mjs"
 if os.path.exists(config):
@@ -846,20 +895,145 @@ if os.path.exists(config):
     for number, line in enumerate(open(config), 1):
         if link.search(line) and not line.strip().startswith("//"):
             problems.append(
-                config + ":" + str(number) + " injects a stylesheet <link>"
+                config + ":" + str(number) + " injects a stylesheet <link>; import it from index.js so Vite owns it"
             )
+
+imports = "index.js"
+if os.path.exists(imports):
+    body = open(imports).read()
+    if 'import "./app/style.css"' not in body:
+        problems.append(
+            imports + " does not import ./app/style.css, so the stylesheet would never load"
+        )
 
 if problems:
     for problem in problems:
         print("FAIL " + problem)
     raise SystemExit
-print("OK no .css file exists and no stylesheet is injected")
+print("OK exactly one stylesheet (app/style.css), imported by index.js, none injected")
 CSSPY
 )
 case "$css_check" in
   OK*)  ok "${css_check#OK }" ;;
   FAIL*) bad "${css_check#FAIL }" ;;
   *)    bad "CSS check produced no verdict" ;;
+esac
+
+# ---------------------------------- 11b. every rendered class has a CSS rule
+note "11b. Every class the app renders has a rule in the shipped stylesheet"
+
+# **This check exists because the source rule and the output are not the same
+# claim, and only this one is what the user sees.**
+#
+# `Factory.ClassesAreLiteral` proves every class list is written in a form the
+# extractor reads. It cannot prove the extractor then produced a rule: a literal
+# `Tw.raw "font-size:11.2px"` is perfectly extractable and is not a utility, so
+# it lands in the safelist and generates nothing. Nor can the source rule see
+# the theme: `Tw.bg_simple Theme.missing` does not compile, but `Tw.raw
+# "bg-missing"` does, and Tailwind silently emits no rule for an unknown name.
+#
+# So this parses the *built* output the way a browser does — rule selectors,
+# unescaped — and requires both directions. The first version of this check in a
+# sibling repo did a substring test (`".border" not in css`) and passed a
+# stylesheet with `.border` deleted, because `.border-t` contains it. Exact
+# token matching is not fastidiousness; it is the difference between the check
+# and its own failure mode.
+if [ -f "$ROOT/dist/index.html" ]; then
+  classes_check=$(python3 "$ROOT/scripts/check-classes-rendered.py" --dist "$ROOT/dist" 2>&1)
+  case "$classes_check" in
+    OK*)  ok "${classes_check#OK }" ;;
+    FAIL*)
+      printf '%s\n' "$classes_check" | while IFS= read -r line; do
+        case "$line" in
+          FAIL*) bad "${line#FAIL }" ;;
+        esac
+      done
+      fail=1
+      ;;
+    *) bad "class check produced no verdict: $classes_check" ;;
+  esac
+else
+  bad "check 11b needs dist/index.html; check 7 should have produced it"
+  fail=1
+fi
+
+# ------------------------------------------ 11c. the raw-class escape budget
+note "11c. Tw.raw appears only in the sanctioned token module, and rarely"
+
+# **Two escape hatches, one place.**
+#
+# `Tw.raw` exists because the generated API is incomplete: container widths
+# (`max-w-6xl`) and arbitrary properties (`[grid-template-columns:1fr_2fr]`) have
+# no typed constructor. That is a real gap, so the hatch is real — but an
+# unguarded hatch is just hand-written CSS with extra steps, which is the thing
+# check 11 forbids.
+#
+# So: `Tw.raw` may appear only in `src/Design/Tokens.elm`, and at most
+# RAW_BUDGET times. Confining it makes the file the one place a reviewer checks;
+# the budget makes growth visible. A page that wants a raw class must add a named
+# token, which is the design decision this repo actually wants to force.
+RAW_BUDGET=2
+raw_check=$(python3 - "$RAW_BUDGET" <<'RAWPY'
+import os, re, sys
+
+budget = int(sys.argv[1])
+sanctioned = os.path.join("src", "Design", "Tokens.elm")
+pattern = re.compile(r"\bTw\.raw\b")
+skip_dirs = {"node_modules", "elm-stuff", "dist", ".git", ".elm-pages", "gen",
+             ".elm-tailwind", ".netlify", "docs", "scripts", "tests", "canary",
+             "review"}
+
+
+def code_only(body):
+    """Strip comments before counting.
+
+    The first version counted every occurrence in the file, so documenting the
+    escape hatch in a module doc pushed the count over budget — the check was
+    measuring prose, not uses. A budget that punishes explaining itself is a
+    budget that teaches people to delete the explanation.
+    """
+    body = re.sub(r"\{-.*?-\}", "", body, flags=re.S)
+    return re.sub(r"--[^\n]*", "", body)
+
+problems = []
+total = 0
+for dirpath, dirnames, filenames in os.walk("."):
+    dirnames[:] = [d for d in dirnames if d not in skip_dirs]
+    for name in filenames:
+        if not name.endswith(".elm"):
+            continue
+        path = os.path.normpath(os.path.join(dirpath, name))
+        if path == os.path.normpath(sanctioned):
+            total += len(pattern.findall(code_only(open(path).read())))
+            continue
+        hits = [
+            number
+            for number, line in enumerate(open(path), 1)
+            if pattern.search(line) and not line.strip().startswith("--")
+        ]
+        for number in hits:
+            problems.append(
+                path + ":" + str(number) + " uses Tw.raw outside " + sanctioned
+                + "; add a named token to Design.Tokens instead"
+            )
+
+if total > budget:
+    problems.append(
+        sanctioned + " uses Tw.raw " + str(total) + " times, over the budget of "
+        + str(budget) + "; name the class or widen the budget deliberately"
+    )
+
+if problems:
+    for problem in problems:
+        print("FAIL " + problem)
+    raise SystemExit
+print("OK Tw.raw confined to " + sanctioned + " (" + str(total) + "/" + str(budget) + " uses)")
+RAWPY
+)
+case "$raw_check" in
+  OK*)  ok "${raw_check#OK }" ;;
+  FAIL*) bad "${raw_check#FAIL }" ;;
+  *)    bad "raw-class check produced no verdict" ;;
 esac
 
 # ------------------------------------- 12. the add-a-page recipe is still true

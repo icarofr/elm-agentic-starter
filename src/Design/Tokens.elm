@@ -1,99 +1,115 @@
 module Design.Tokens exposing (button, card, column, h1, layout, link, p, page, row, textInput)
 
-{-|
+{-| The one module that chooses a style.
+
+A page composes these functions and never writes a class. A class list cannot be
+spliced or shared — `classes (a ++ b)` and `classes token` extract to nothing —
+so reuse happens at the `Html` level, which is why every function here takes
+children rather than exposing reusable class lists.
+
+`Tw.raw "max-w-shell"` below is the one string class in the tree. The generated
+`max_w` takes a numeric `Spacing` and has no constructor for a named container
+width, so the name comes from `--container-shell` in `app/style.css` instead. It
+is here rather than inline because check 11c allows two `Tw.raw` uses, both in
+this module. See ADR 0024 for the extractor contract and ADR 0006 for the
+substrate.
 
 @docs button, card, column, h1, layout, link, p, page, row, textInput
 
 -}
 
-import Element exposing (Element)
-import Element.Background as Background
-import Element.Border as Border
-import Element.Font as Font
-import Element.Input as Input
 import Html exposing (Html)
+import Html.Attributes as Attr
+import Html.Events as Events
+import Tailwind as Tw exposing (classes)
+import Tailwind.Breakpoints as Bp
+import Tailwind.Theme as Theme
 
 
-h1Size : Int
-h1Size =
-    32
+layout : List (Html msg) -> Html msg
+layout children =
+    Html.main_
+        [ classes [ Tw.min_h_screen, Tw.bg_simple Theme.canvas, Tw.text_simple Theme.ink ] ]
+        children
 
 
-layout : Element msg -> Html msg
-layout body =
-    Element.layout
-        [ Font.family [ Font.sansSerif ]
-        , Font.size 16
-        , Font.color ink
-        , Background.color paper
-        ]
-        body
-
-
-page : List (Element msg) -> Element msg
+page : List (Html msg) -> Html msg
 page children =
-    Element.column
-        [ Element.width Element.fill
-        , Element.spacing 24
-        , Element.padding 32
+    Html.div
+        [ classes
+            [ Tw.raw "max-w-shell"
+            , Tw.mx_auto
+            , Tw.w_full
+            , Tw.py Theme.s12
+            , Tw.flex
+            , Tw.flex_col
+            , Tw.gap Theme.s6
+            ]
         ]
         children
 
 
-h1 : String -> Element msg
-h1 text =
-    Element.el [ Font.size h1Size, Font.bold ] (Element.text text)
+h1 : String -> Html msg
+h1 label =
+    Html.h1 [ classes [ Tw.text_3xl, Tw.font_bold, Tw.text_simple Theme.ink ] ] [ Html.text label ]
 
 
-p : String -> Element msg
-p text =
-    Element.paragraph [] [ Element.text text ]
+p : String -> Html msg
+p body =
+    Html.p [ classes [ Tw.text_simple Theme.ink_soft, Tw.leading_relaxed ] ] [ Html.text body ]
 
 
-row : List (Element msg) -> Element msg
-row =
-    Element.row [ Element.spacing 12, Element.width Element.fill ]
+row : List (Html msg) -> Html msg
+row children =
+    Html.div [ classes [ Tw.flex, Tw.flex_row, Tw.items_center, Tw.gap Theme.s3 ] ] children
 
 
-column : List (Element msg) -> Element msg
-column =
-    Element.column [ Element.spacing 8, Element.width Element.fill ]
+column : List (Html msg) -> Html msg
+column children =
+    Html.div [ classes [ Tw.flex, Tw.flex_col, Tw.gap Theme.s2 ] ] children
 
 
-card : List (Element msg) -> Element msg
+card : List (Html msg) -> Html msg
 card children =
-    Element.column
-        [ Element.width Element.fill
-        , Element.spacing 8
-        , Element.padding 16
-        , Border.width 1
-        , Border.rounded 8
-        , Border.color (Element.rgb255 0xE5 0xE7 0xEB)
+    Html.div
+        [ classes
+            [ Tw.flex
+            , Tw.flex_col
+            , Tw.gap Theme.s2
+            , Tw.p Theme.s4
+            , Tw.bg_simple Theme.canvas
+            , Tw.rounded_card
+            , Tw.ring_1
+            , Tw.ring_simple Theme.line
+            ]
         ]
         children
 
 
-link : { label : String, path : List String } -> Element msg
+link : { label : String, path : List String } -> Html msg
 link config =
-    Element.link
-        [ Font.color ink ]
-        { url = "/" ++ String.join "/" config.path
-        , label = Element.text config.label
-        }
-
-
-button : msg -> String -> Element msg
-button onPress label =
-    Input.button
-        [ Element.paddingXY 16 8
-        , Border.rounded 6
-        , Element.mouseOver [ Background.color (Element.rgb255 0x37 0x41 0x51) ]
-        , Background.color ink
-        , Font.color paper
+    Html.a
+        [ Attr.href ("/" ++ String.join "/" config.path)
+        , classes [ Tw.text_simple Theme.accent, Tw.underline, Tw.font_medium ]
         ]
-        { onPress = Just onPress
-        , label = Element.text label
-        }
+        [ Html.text config.label ]
+
+
+button : msg -> String -> Html msg
+button onPress label =
+    Html.button
+        [ Events.onClick onPress
+        , classes
+            [ Tw.px Theme.s4
+            , Tw.py Theme.s2
+            , Tw.rounded_control
+            , Tw.bg_simple Theme.accent
+            , Tw.text_simple Theme.on_accent
+            , Tw.font_medium
+            , Bp.hover [ Tw.bg_simple Theme.accent_hover ]
+            ]
+        ]
+        [ Html.text label ]
 
 
 textInput :
@@ -101,26 +117,21 @@ textInput :
     , text : String
     , label : String
     }
-    -> Element msg
+    -> Html msg
 textInput config =
-    Input.text
-        [ Element.padding 8
-        , Border.width 1
-        , Border.rounded 6
-        , Border.color (Element.rgb255 0xD1 0xD5 0xDB)
+    Html.label
+        [ classes [ Tw.flex, Tw.flex_col, Tw.gap Theme.s1, Tw.text_sm, Tw.font_medium ] ]
+        [ Html.text config.label
+        , Html.input
+            [ Attr.value config.text
+            , Events.onInput config.onChange
+            , classes
+                [ Tw.p Theme.s2
+                , Tw.rounded_control
+                , Tw.ring_1
+                , Tw.ring_simple Theme.line_strong
+                , Tw.bg_simple Theme.canvas
+                ]
+            ]
+            []
         ]
-        { onChange = config.onChange
-        , text = config.text
-        , placeholder = Nothing
-        , label = Input.labelAbove [] (Element.text config.label)
-        }
-
-
-ink : Element.Color
-ink =
-    Element.rgb255 0x11 0x18 0x27
-
-
-paper : Element.Color
-paper =
-    Element.rgb255 0xFF 0xFF 0xFF

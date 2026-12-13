@@ -10,7 +10,6 @@ import Design.Tokens
 import Domain.Email as Email
 import Domain.Money as Money
 import Domain.Order exposing (Order)
-import Element
 import Expect
 import Html.Attributes
 import Model as AppModel
@@ -239,17 +238,15 @@ defaults =
 homeView : AppModel.Model -> Query.Single AppModel.Msg
 homeView state =
     Design.Tokens.layout
-        (Element.column [ Element.spacing 16, Element.width Element.fill ]
-            [ Account.view state
-            , Home.view state
-            ]
-        )
+        [ Account.view state
+        , Home.view state
+        ]
         |> Query.fromHtml
 
 
 detailView : AppModel.Model -> Query.Single AppModel.Msg
 detailView state =
-    Design.Tokens.layout (OrderDetail.view state)
+    Design.Tokens.layout [ OrderDetail.view state ]
         |> Query.fromHtml
 
 

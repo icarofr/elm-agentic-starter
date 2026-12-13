@@ -9,7 +9,7 @@ module Page.OrderDetail exposing (update, view)
 import Design.Tokens as Tokens
 import Domain.Money as Money
 import Domain.Order exposing (Order)
-import Element exposing (Element)
+import Html exposing (Html)
 import Model exposing (Model, Msg(..), OrderDetailModel)
 
 
@@ -45,7 +45,7 @@ buyAgain raw detail =
             detail
 
 
-view : Model -> Element Msg
+view : Model -> Html Msg
 view model =
     Tokens.page
         [ Tokens.h1 "Order"

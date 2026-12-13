@@ -7,12 +7,21 @@ The numbering is stable and referenced from rules and docs. Do not renumber.
 Numbering is also **checked**: gate check 17 fails on a duplicate or a skip, so
 two branches cannot both claim `0016`.
 
-**An ADR is append-only.** Editing a past ADR's body rewrites a record of what was
-decided at a point in time, and a reader six months later cannot tell it was ever
-different. To change a decision: write a new ADR, then append a dated line to the
-old one: a line beginning `Superseded in part on YYYY-MM-DD by ADR NNNN`, naming
-the new ADR. Check 17 fails a modification that removes or changes an existing
-line, and passes one that only adds.
+**Changing a decision.** Two edits, and the difference matters:
+
+- **New decision, old one still described correctly** → write a new ADR, then
+  append a dated line to the old one: `Superseded in part on YYYY-MM-DD by ADR
+  NNNN`.
+- **Old ADR is now *false*** → rewrite its body so it agrees with the code, and
+  add to its header: `Rewritten on YYYY-MM-DD, because <reason>.`
+
+Check 17 fails an edit that removes lines without that header line, and passes one
+that adds. The header is the whole mechanism: a rewrite that is declared is a
+record of a revision, and a rewrite that is not is history erased.
+
+This repo is a skeleton copied into every future project, so a stale ADR is
+reproduced forever. A body that confidently describes a substrate the repo no
+longer uses is worse than no ADR, which is why rewriting is allowed at all.
 
 | ADR | Decision | Read it when |
 | --- | --- | --- |
@@ -21,7 +30,7 @@ line, and passes one that only adds.
 | [0003](0003-one-effect-representation.md) | `Cmd` in the app, `Effect` only at the boundary | returning an effect |
 | [0004](0004-remote-data.md) | Four-state remote data | modelling a request |
 | [0005](0005-opaque-domain-types.md) | Opaque domain types | validating a scalar |
-| [0006](0006-typed-styling.md) | Typed styling, no raw CSS | styling anything |
+| [0006](0006-typed-styling.md) | Styling is typed classes over one `@theme`; no other CSS | styling anything, adding a colour or font |
 | [0007](0007-rendered-types-are-declared.md) | Rendered types are a declared list | adding a UI package |
 | [0008](0008-gate-reviews-the-application.md) | The gate reviews the app, not only canaries | touching the gate |
 | [0009](0009-silencing-is-confined.md) | Silencing is confined to generated output | editing the review config |
@@ -39,3 +48,5 @@ line, and passes one that only adds.
 | [0021](0021-sequences-are-a-test-shape.md) | A sequence is a test shape; one step cannot see history | a test passes but the flow is wrong |
 | [0022](0022-a-row-must-name-its-mutant.md) | A row must name the test that catches its mutant | the harness says CAUGHT but the reason is wrong |
 | [0023](0023-name-what-you-trust.md) | The report must name what it trusts | asking what a Box 3 row actually guarantees |
+| [0024](0024-classes-are-checked-twice.md) | A class is checked at the source and at the output | writing a class, or a rule that emits one |
+| [0025](0025-generated-code-is-produced-first.md) | Generated source directories exist before the gate reads | adding a generator, or a fresh clone fails |

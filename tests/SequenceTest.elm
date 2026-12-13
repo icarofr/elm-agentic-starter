@@ -146,17 +146,17 @@ withAddress body =
 
 asAccount : AppModel.Model -> Query.Single AppModel.Msg
 asAccount state =
-    Design.Tokens.layout (Account.view state) |> Query.fromHtml
+    Design.Tokens.layout [ Account.view state ] |> Query.fromHtml
 
 
 asHome : AppModel.Model -> Query.Single AppModel.Msg
 asHome state =
-    Design.Tokens.layout (Home.view state) |> Query.fromHtml
+    Design.Tokens.layout [ Home.view state ] |> Query.fromHtml
 
 
 asDetail : AppModel.Model -> Query.Single AppModel.Msg
 asDetail state =
-    Design.Tokens.layout (OrderDetail.view state) |> Query.fromHtml
+    Design.Tokens.layout [ OrderDetail.view state ] |> Query.fromHtml
 
 
 detailInit : AppModel.Model

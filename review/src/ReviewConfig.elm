@@ -6,6 +6,7 @@ module ReviewConfig exposing (config, requiredRuleIds)
 
 -}
 
+import Factory.ClassesAreLiteral
 import Factory.MessageNaming
 import Factory.NoChildMessage
 import Factory.NoComment
@@ -37,6 +38,7 @@ ignoredDirectories =
     [ "src/Api"
     , ".elm-pages"
     , "gen"
+    , ".elm-tailwind"
     ]
 
 
@@ -60,6 +62,7 @@ config =
         , Factory.NoRenderEffect.rule
         , Factory.NoChildMessage.rule
         , Factory.NoRawStyle.rule
+        , Factory.ClassesAreLiteral.rule
         , Factory.MessageNaming.rule
         , Factory.NoDeadMessage.rule
         , Factory.NoEffectInSlices.rule
@@ -80,6 +83,7 @@ requiredRuleIds =
     , "Factory.NoRenderEffect"
     , "Factory.NoChildMessage"
     , "Factory.NoRawStyle"
+    , "Factory.ClassesAreLiteral"
     , "Factory.MessageNaming"
     , "Factory.NoComment"
     ]

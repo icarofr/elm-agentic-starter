@@ -74,7 +74,6 @@ prepare() {
   rsync -a \
     --exclude 'node_modules' \
     --exclude 'elm-stuff' \
-    --exclude 'dist' \
     --exclude '.git' \
     --exclude 'gen' \
     --exclude 'functions' \
@@ -240,7 +239,7 @@ run_one() {
     # "ESCAPED nested child message", which blames the rule for a harness that
     # never ran the rule. An escape claim that is really an environment failure
     # is worse than a red row: it invites someone to weaken a check that is fine.
-    if printf '%s' "$out" | grep -q "did not produce .elm-pages/Main.elm\|could not parse application review report"; then
+    if printf '%s' "$out" | grep -qE "did not produce \.elm-pages/Main\.elm|did not produce \.elm-tailwind/Tailwind\.elm|the canary project has no \.elm-tailwind|could not parse application review report"; then
       bad "$name — INCONCLUSIVE: the gate could not run (see check 0)"
     else
       bad "$name — expected failure matching: $expected"
@@ -387,19 +386,23 @@ EOF' \
   "Factory.NoRawStyle"
 
 run_one \
-  "elm-ui htmlAttribute laundering" \
+  "a raw style laundered through a helper binding" \
   'cat > src/Leak.elm <<'"'"'EOF'"'"'
 module Leak exposing (leak)
 
-import Element
+import Html exposing (Html)
 import Html.Attributes as Attr
 
 
-leak : Element.Element msg
+laundered : Html.Attribute msg
+laundered =
+    Attr.style "margin" "13px"
+
+
+leak : Html msg
 leak =
-    Element.el [ Element.htmlAttribute (Attr.style "margin" "13px") ] (Element.text "x")
-EOF
-   mutate "s|^            \"mdgriffith/elm-ui\": \"1.1.8\"|            \"mdgriffith/elm-ui\": \"1.1.8\"|" elm.json' \
+    Html.div [ laundered ] [ Html.text "x" ]
+EOF' \
   "Factory.NoRawStyle"
 
 run_one \
@@ -731,6 +734,48 @@ s = s.replace("type alias Msg =\n    Never", "type alias Msg =\n    ()", 1)
 open(p, "w").write(s)
 EOF' \
   "elm-test did not compile: the type-level guard fired"
+
+# **The Tailwind rows. Each is a way a class can be silently unstyled, and each
+# must be caught by the check that names it.** These exist because the extractor
+# contract is a property of a package, not of this repo's intent: every mutation
+# below compiles, renders a class into the DOM, and produces no CSS rule unless a
+# check says otherwise.
+
+run_one \
+  "a class list computed with List.map" \
+  'mutate "s|\[ classes \[ Tw.min_h_screen, Tw.bg_simple Theme.canvas, Tw.text_simple Theme.ink \] \]|[ classes (List.map identity [ Tw.min_h_screen ]) ]|" src/Design/Tokens.elm' \
+  "Factory.ClassesAreLiteral"
+
+run_one \
+  "a class list built by appending two lists" \
+  'mutate "s|        \[ classes$|        [ classes ([] ++ [])$|" src/Design/Tokens.elm' \
+  "Factory.ClassesAreLiteral"
+
+run_one \
+  "a literal class that names no utility, so Tailwind emits no rule" \
+  'mutate "s|classes \[ Tw.min_h_screen, Tw.bg_simple Theme.canvas, Tw.text_simple Theme.ink \]|classes [ Tw.min_h_screen, Tw.bg_simple Theme.canvas, Tw.text_simple Theme.ink, Tw.raw \"bg-nonexistent\" ]|" src/Design/Tokens.elm' \
+  "has no \`.bg-nonexistent\` rule"
+
+run_one \
+  "a raw class outside the sanctioned token module" \
+  'mutate "s|Tw.text_3xl|Tw.raw \"text-4xl\"|" src/Design/Tokens.elm
+   printf "\nraw : Tw.Tailwind\nraw =\n    Tw.raw \"flex\"\n" >> src/Page/Home.elm' \
+  "uses Tw.raw outside src/Design/Tokens.elm"
+
+run_one \
+  "the stylesheet scan re-enabled, so the generated catalog ships" \
+  'mutate "s|@import \"tailwindcss\" source(none);|@import \"tailwindcss\";|" app/style.css' \
+  "unrendered classes exceed"
+
+run_one \
+  "a second hand-written stylesheet" \
+  'printf "body { color: red; }\n" > app/extra.css' \
+  "hand-written stylesheet app/extra.css"
+
+run_one \
+  "the stylesheet loaded from a link instead of the bundle" \
+  'mutate "s|</script>|</script>\n<link rel=\"stylesheet\" href=\"/app/style.css\" />|" elm-pages.config.mjs' \
+  "injects a stylesheet <link>"
 
 note "Result"
 if [ "$fail" = "0" ]; then

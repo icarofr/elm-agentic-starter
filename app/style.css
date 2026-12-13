@@ -1,0 +1,105 @@
+@import "tailwindcss" source(none);
+
+/*
+ * ## `source(none)` is load-bearing, not a preference
+ *
+ * Tailwind v4 scans the project by default and treats every string that looks
+ * like a class as a candidate. `.elm-tailwind/Tailwind.elm` is a generated file
+ * with one Elm definition per utility the package knows — about 14,700 lines —
+ * so a default scan compiles every one of them into the bundle.
+ *
+ * Measured on this repo before the fix: **175 KB, 2,058 rules, for the 30
+ * classes the app actually renders.** After: 30-odd rules. The stylesheet was
+ * shipping an entire utility library to style a starter with three pages.
+ *
+ * `source(none)` turns detection off so the *only* input is the safelist, which
+ * `elm-tailwind-classes` derives from the Elm source. That is the correct
+ * direction: the safelist is computed from what the app renders, and the
+ * generated module is a library catalog, not a page.
+ *
+ * The wrapper at `.elm-tailwind/styles.css` supplies `@source "./safelist.txt"`
+ * and imports this file, so this directive and that source compose.
+ */
+
+/*
+ * The starter's design system, in the one place Tailwind can see it.
+ *
+ * **Every colour, font, and radius this app uses is declared here, once.** The
+ * Vite plugin reads this file at build time and generates `.elm-tailwind/`, a
+ * typed Elm API (`Tw.bg_canvas`, `Tw.text_ink`, `Tw.rounded_lg`). A page that
+ * writes `Tw.bg_canvas` cannot misspell a colour: the name is checked by the
+ * compiler, and the value lives here and nowhere else.
+ *
+ * This file is the *only* hand-written CSS the repo permits, and check 11 allows
+ * exactly this path by name. The reason is not convenience — it is that these
+ * declarations are not expressible in Elm. `@theme` registers a design token
+ * with Tailwind's engine; there is no Elm type that compiles to it. See
+ * `CONVENTIONS.md` B4 for why that is a bounded exception rather than a hole.
+ *
+ * ## Why `@theme` and not a stylesheet of classes
+ *
+ * A theme entry creates a *utility*, so the API stays in Elm:
+ *
+ *   @theme { --color-canvas: ...; }   →   Tw.bg_canvas : Tailwind
+ *
+ * Writing `.bg-canvas { background: #fff }` by hand instead would put a style
+ * outside Elm, which is the thing `Factory.NoRawStyle` exists to forbid.
+ */
+
+@theme {
+    /*
+     * Palette. Named by role, not by colour: `canvas` survives a redesign that
+     * turns it blue, `gray-100` does not. A page reads `Tw.text_ink`, never
+     * `Tw.text_gray_900`, so a palette change is one edit in this block.
+     */
+    --color-canvas: #ffffff;
+    --color-ink: #111827;
+    --color-ink-soft: #374151;
+    --color-line: #e5e7eb;
+    --color-line-strong: #d1d5db;
+    --color-accent: #111827;
+    --color-accent-hover: #374151;
+    --color-on-accent: #ffffff;
+
+    /*
+     * The prose face. `Inter` is not shipped; the stack degrades to the system
+     * UI font, which is what a starter should do until a real typeface earns its
+     * bytes. ADR 0027 in `docs/adr/` is the rule when one does: declare
+     * `font-display` and `size-adjust`, or a fallback swap reflows the page.
+     */
+    --font-sans:
+        Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+        "Helvetica Neue", Arial, sans-serif;
+
+    /*
+     * The one radius scale the app uses. Declared rather than spelled so a card
+     * and an input cannot drift to 7px and 8px.
+     */
+    /*
+     * The page container width. `--container-*` is one of the few theme
+     * namespaces that generates a utility the typed API has no constructor for
+     * (`Tw.max_w` takes a numeric `Spacing`, and there is no `s6xl`), so the page
+     * token uses `Tw.raw "max-w-shell"`. Naming it here rather than writing
+     * `max-w-6xl` inline is what keeps it one edit and inside check 11c's budget.
+     */
+    --container-shell: 72rem;
+
+    --radius-card: 0.5rem;
+    --radius-control: 0.375rem;
+}
+
+/*
+ * Base typography, set once.
+ *
+ * This is the one place a raw declaration is unavoidable: `body` is not a
+ * component and has no Elm representation. It names `--color-ink` rather than a
+ * literal so the palette stays single-sourced above.
+ */
+@layer base {
+    body {
+        background-color: var(--color-canvas);
+        color: var(--color-ink);
+        font-family: var(--font-sans);
+        -webkit-font-smoothing: antialiased;
+    }
+}

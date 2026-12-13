@@ -36,20 +36,28 @@ def adr_files():
 
 
 def append_only(problems):
-    """Each past ADR may gain lines, never lose them.
+    """An ADR may be rewritten, but a rewrite must be *declared*.
 
-    An ADR is a record of a decision made at a point in time. Editing its body
-    rewrites history: a reader in six months sees the decision as it reads now
-    and cannot tell it was ever different, which defeats the reason to write one
-    down. Cookout enforces this with an append-only check and a dated note
-    convention; this does the same in the smallest form that bites.
+    The previous rule was absolute: an ADR could only gain lines, and any edit to
+    an existing line failed. That protected the record and it also preserved
+    falsehoods. When the styling substrate moved from elm-ui to Tailwind, ADR 0006
+    described a decision the repo no longer made; an additive "superseded by" line
+    would have left a page of confident, wrong prose above it, which a reader
+    skimming for the decision reads first.
 
-    Rule: against `HEAD`, an ADR that already exists may only have lines added.
-    Deleting or changing a line fails. Superseding a decision means a NEW ADR
-    plus an appended line in the old one saying so.
+    This repo is a skeleton copied into every future project, so a stale ADR is
+    copied too. The rule therefore distinguishes two edits:
 
-    Skips silently when there is no HEAD (a fresh checkout with one commit, or a
-    copy with no git history); there is nothing to compare against.
+    - **A correction or rewrite** — the ADR keeps its number and its decision, and
+      its body is brought back into agreement with the code. Allowed, and the
+      header must say so: `Rewritten on YYYY-MM-DD, because <reason>.` The date
+      and the reason are what a future reader needs to know the record was
+      revised rather than written that way.
+    - **A silent edit** — lines removed with no rewrite note. Fails. This is the
+      case that erases history, and it is still the case this check exists for.
+
+    A deleted ADR is still a lost record: check 17 fails the numbering gap, so
+    removal is not an escape.
     """
     try:
         staged = subprocess.run(
@@ -87,11 +95,21 @@ def append_only(problems):
             for text in diff.stdout.splitlines()
             if text.startswith("-") and not text.startswith("---") and text[1:].strip()
         ]
-        if removed:
-            problems.append(
-                f"{path} edits an existing ADR (removes {len(removed)} line(s)); "
-                f"write a new ADR and append a dated 'Superseded by' line instead"
-            )
+        if not removed:
+            continue
+
+        # A declared rewrite is allowed. The marker is deliberately prose in the
+        # ADR's own header rather than a machine-readable tag, because the reader
+        # it protects is a human or an agent skimming the decision.
+        body = open(path, encoding="utf-8").read()
+        if re.search(r"^Rewritten on \d{4}-\d{2}-\d{2}, because ", body, re.M):
+            continue
+
+        problems.append(
+            f"{path} edits an existing ADR (removes {len(removed)} line(s)) without "
+            f"declaring it; add 'Rewritten on YYYY-MM-DD, because <reason>.' to the "
+            f"header, or write a new ADR and append a 'Superseded by' line"
+        )
 
 
 def main():

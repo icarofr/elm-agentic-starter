@@ -30,7 +30,7 @@ stylingAttributeNames =
 
 launderingFunctions : List ( String, String )
 launderingFunctions =
-    [ ( "Element", "htmlAttribute" ) ]
+    [ ( "Html.Attributes", "map" ) ]
 
 
 rule : Rule
@@ -192,9 +192,10 @@ bannedAttribute name range =
                 ++ "`."
         , details =
             [ "Styling lives in one place so it is enumerable and reviewable."
-            , "Use elm-ui's typed attributes, or a token exported from `"
+            , "Use a typed token exported from `"
                 ++ designTokenModule
-                ++ "`."
+                ++ "`: every class is a `Tailwind` value there, and a misspelled"
+            , "one does not compile (ADR 0006)."
             , "An untyped class or style string is a name the compiler cannot check —"
             , "which is exactly the kind of thing that drifts when generated."
             ]

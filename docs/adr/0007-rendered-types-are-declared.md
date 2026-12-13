@@ -1,11 +1,19 @@
 # 0007 — Rendered types are a declared list
 
+Rewritten on 2026-12-13, because the example named a package the repo no longer
+installs. The decision is unchanged; the illustration was elm-ui's `Element` and
+is now `Html`.
+
 ## Context
 
 "Does this function render?" is the question the effect-in-view rule rests on.
-Answering it structurally by walking into `Element` is impossible: `Element` lives
-in elm-ui's unexposed `Internal.Model`, and `elm-review` cannot inspect private
-dependency modules. The walk was attempted and abandoned.
+Answering it structurally means walking into the rendered type itself, and that
+is impossible for a type from a dependency: `elm-review` cannot inspect a
+package's private modules. (When this decision was written the rendered type was
+elm-ui's `Element`, whose `Internal.Model` is unexposed. The substrate is now
+plain `Html`, whose representation is still not something a rule can walk. The
+decision is unchanged; only the example is.) The walk was attempted and
+abandoned.
 
 A name list of rendered types cannot be complete by construction, so the failure
 mode is a type missing from the list: the rule then silently classifies a view as

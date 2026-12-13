@@ -9,7 +9,7 @@ module Page.Home exposing (update, view)
 import Design.Tokens as Tokens
 import Domain.Money as Money
 import Domain.Order exposing (Order)
-import Element exposing (Element)
+import Html exposing (Html)
 import Model exposing (HomeModel, Model, Msg(..))
 import Requests
 import Shared.RemoteData as RemoteData
@@ -45,7 +45,7 @@ update msg model =
             ( model, Cmd.none )
 
 
-view : Model -> Element Msg
+view : Model -> Html Msg
 view model =
     Tokens.page
         [ Tokens.h1 "Orders"
@@ -94,7 +94,7 @@ filterOrders query orders =
             orders
 
 
-orderRow : Order -> Element msg
+orderRow : Order -> Html msg
 orderRow order =
     Tokens.card
         [ Tokens.p ("Order " ++ String.fromInt order.id)

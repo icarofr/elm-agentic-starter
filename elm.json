@@ -3,7 +3,8 @@
     "source-directories": [
         "src",
         "app",
-        ".elm-pages"
+        ".elm-pages",
+        ".elm-tailwind"
     ],
     "elm-version": "0.19.1",
     "dependencies": {
@@ -17,8 +18,7 @@
             "elm/http": "2.0.0",
             "elm/json": "1.1.4",
             "elm/time": "1.0.0",
-            "elm/url": "1.0.0",
-            "mdgriffith/elm-ui": "1.1.8"
+            "elm/url": "1.0.0"
         },
         "indirect": {
             "BrianHicks/elm-string-graphemes": "1.0.4",

@@ -61,7 +61,7 @@ is exhaustive against the app `Msg`.
 module Page.Reports exposing (update, view)
 
 import Design.Tokens as Tokens
-import Element exposing (Element)
+import Html exposing (Html)
 import Model exposing (Model, Msg(..), ReportsModel)
 
 withReports : Model -> (ReportsModel -> ReportsModel) -> Model
@@ -77,7 +77,7 @@ update msg model =
         _ ->
             ( model, Cmd.none )
 
-view : Model -> Element Msg
+view : Model -> Html Msg
 view model =
     Tokens.column
         [ Tokens.h1 "Reports"
@@ -93,8 +93,10 @@ view model =
 The `_ ->` catch-all is not a hole: the slice cannot receive another page's
 message, because there is only one `Msg` type and no wrapper constructors.
 
-Styling: use `Tokens.*` only. `Attr.style`, `Attr.class`, and
-`Element.htmlAttribute` all fail check 1.
+Styling: use `Tokens.*` only. `Attr.style` and `Attr.class` fail check 1, and a
+class written in a form the Tailwind extractor cannot read (a `List.map`, a
+parameter, a spliced list) fails it too — see ADR 0024. If a page needs a new
+class, add a named token to `Design.Tokens` rather than spelling it here.
 
 ## 4. `src/Update.elm` — dispatch
 
@@ -123,9 +125,9 @@ module Route.Reports exposing (ActionData, Data, Model, Msg, RouteParams, route)
 import BackendTask exposing (BackendTask)
 import Design.Tokens
 import Effect
-import Element
 import FatalError exposing (FatalError)
 import Head
+import Html
 import Head.Seo as Seo
 import Model as AppModel
 import Page.Reports as Reports
@@ -199,7 +201,7 @@ view _ _ model =
     { title = "Reports"
     , body =
         [ Design.Tokens.layout
-            (Element.map PagesMsg.fromMsg (Reports.view model))
+            [ Html.map PagesMsg.fromMsg (Reports.view model) ]
         ]
     }
 ```

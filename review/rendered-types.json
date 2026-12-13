@@ -1,7 +1,6 @@
 {
-  "$comment": "The declaration side of check 5. scripts/verify.sh asserts BOTH directions: (1) every installed dependency (elm.json direct+indirect, test-dependencies, and review/elm.json) is triaged as a renderer or in nonRendering; (2) every package named in renderingPackages/ui/svg/html/nonRendering is actually installed — a phantom declaration is a lie the gate must not tolerate; (3) every name in renderedTypes matches foreignRenderTypeNames in review/src/Factory/Types.elm; (4) no ignoredDirectories entry in ReviewConfig.elm lives inside a source directory unless it is named in generatedOutput, ignoreErrorsForFiles is never used, and ignoreErrorsForDirectories appears exactly once.",
+  "$comment": "The declaration side of check 5. scripts/verify.sh asserts BOTH directions: (1) every installed dependency (elm.json direct+indirect, test-dependencies, and review/elm.json) is triaged as a renderer or in nonRendering; (2) every package named in renderingPackages/ui/svg/html/nonRendering is actually installed \u2014 a phantom declaration is a lie the gate must not tolerate; (3) every name in renderedTypes matches foreignRenderTypeNames in review/src/Factory/Types.elm; (4) no ignoredDirectories entry in ReviewConfig.elm lives inside a source directory unless it is named in generatedOutput, ignoreErrorsForFiles is never used, and ignoreErrorsForDirectories appears exactly once.",
   "renderingPackages": {
-    "mdgriffith/elm-ui": "Element",
     "elm/html": "Html",
     "dillonkearns/elm-form": "Html"
   },
@@ -28,17 +27,15 @@
     "dillonkearns/elm-form"
   ],
   "svg": [],
-  "ui": [
-    "mdgriffith/elm-ui"
-  ],
+  "ui": [],
   "renderedTypes": [
     "Html",
-    "Element",
     "Attribute"
   ],
   "generatedOutput": [
     "src/Api",
     ".elm-pages",
-    "gen"
+    "gen",
+    ".elm-tailwind"
   ]
 }

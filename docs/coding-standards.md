@@ -73,7 +73,7 @@ converts a compile error into a runtime crash, which is strictly worse.
 ## 5. Effects belong to `update`, and requests are named
 
 A `Cmd` is produced by `Update.update` and dispatched to a slice. The slice calls
-a function in `Requests.elm` and returns its `Cmd`. A view returns `Element msg`
+a function in `Requests.elm` and returns its `Cmd`. A view returns `Html msg`
 and nothing else, including transitively (ADR 0003).
 
 Name a request after what it asks for, not what it does to the model:
@@ -111,12 +111,19 @@ not opaque and the ADR is not being followed).
 
 ## 9. Style with tokens, never with literals
 
-Colour, spacing and radii come from `Design.Tokens`. A literal `"13px"` is a
-value with no name, which means it cannot be changed everywhere and cannot be
-reviewed. elm-ui's `px 13` is the same mistake in a different syntax.
+Colour, spacing and radii come from `Design.Tokens`, which reads them from the
+generated `Theme` module over `app/style.css`'s `@theme` block. A literal `"13px"`
+or a `Tw.raw "mt-[13px]"` is a value with no name: it cannot be changed everywhere
+and cannot be reviewed.
+
+Write classes as list literals of typed values — `classes [ Tw.p Theme.s4 ]`. A
+`List.map`, a parameter, or a spliced list all compile and extract to nothing, so
+they fail `Factory.ClassesAreLiteral` (ADR 0024).
 
 If a value is missing from the tokens, add it: a token is a name for a decision,
-and the decision deserves to be visible.
+and the decision deserves to be visible. If a *class* is missing from the
+generated API, add a named `Tw.raw` token in `Design.Tokens` — check 11c allows
+two, and lives in one file so the escape is auditable.
 
 ## 10. Delete, do not comment out
 

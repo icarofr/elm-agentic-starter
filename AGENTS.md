@@ -41,11 +41,22 @@ this — it did). It returns `null` flags because `Shared.Data` is `()`. Keep it
 boring: no logging, no invented flag payload, no side effects that are not
 load-bearing.
 
-`elm-pages.config.mjs` is the Vite and adapter config. Its `headTagsTemplate`
-returns **no stylesheet**: elm-ui generates the stylesheet from typed attributes,
-and check 11 fails the build if a `.css` file or an injected `stylesheet` link
-reappears. `Factory.NoComment` does not reach either file — that rule inspects Elm
-— so a comment here is unchecked prose. Prefer an ADR.
+`elm-pages.config.mjs` is the Vite and adapter config. Two plugins, and the
+order is load-bearing: `elmTailwind()` writes the safelist and generates the typed
+API, then `tailwindcss()` compiles it. Reversed, production ships unstyled
+elements while dev looks fine. Its `headTagsTemplate` returns **no stylesheet**:
+`app/style.css` is imported from `index.js` so Vite fingerprints it, and check 11
+fails if a stylesheet `<link>` appears or a second `.css` file exists.
+
+Styling is `elm-tailwind-classes`. `Design.Tokens` is the only module that
+chooses a class; pages compose it. Three ways a class fails silently, each with a
+check: written in a form the extractor cannot read (`Factory.ClassesAreLiteral`),
+a literal that names no utility (check 11b, which parses the built CSS), or a
+`Tw.raw` outside `Design.Tokens` (check 11c). A class list cannot be spliced —
+`classes (a ++ b)` extracts nothing — so reuse is a function taking children.
+
+`Factory.NoComment` does not reach the JS files — that rule inspects Elm — so a
+comment here is unchecked prose. Prefer an ADR.
 
 ## Adding a page
 

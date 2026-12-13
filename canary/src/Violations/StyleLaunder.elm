@@ -1,11 +1,16 @@
 module Violations.StyleLaunder exposing (view)
 
-import Element exposing (Element)
+import Html exposing (Html)
 import Html.Attributes as Attr
 
 
-view : Element msg
+laundered : Html.Attribute msg
+laundered =
+    Attr.style "margin-top" "13px"
+
+
+view : Html msg
 view =
-    Element.el
-        [ Element.htmlAttribute (Attr.style "margin-top" "13px") ]
-        (Element.text "laundered")
+    Html.div
+        [ Attr.attribute "style" "color: red" ]
+        [ Html.span [ laundered ] [ Html.text "laundered" ] ]

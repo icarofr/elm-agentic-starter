@@ -133,13 +133,13 @@ walking records, tuples, and type arguments.
 The version it replaces asked *is the return type named `Html` or `Svg`?* That
 list could not be complete (every UI package adds a type) and could not see
 through a record. `{ title : String, body : List (Html msg) }` — elm-pages' own
-`View` shape — passed straight through, and so did elm-ui's `Element`.
+`View` shape — passed straight through.
 
 ### B2 — Prefer purity in the type · **Box 1**
 
-When a view genuinely renders static content, give it `Html Never` /
-`Element Never`. A view that cannot produce a message cannot run an effect, and
-that is checked by the compiler rather than by a rule.
+When a view genuinely renders static content, give it `Html Never`. A view that
+cannot produce a message cannot run an effect, and that is checked by the
+compiler rather than by a rule.
 
 **Box 1, previously mislabelled Box 3.** The underlying fact is Box 3 — a
 `Html Never` genuinely cannot carry a message. But this entry is *advice about how
@@ -162,25 +162,42 @@ text, and `import Http as H` compiled *and* passed review.
 
 **The floor underneath it:** even if a view named a transport module, it could not
 *execute* anything. A `Cmd` built inside a view is discarded by the runtime,
-because `view` returns `Html`/`Element`. "Views cannot execute effects" is box 3;
+because `view` returns `Html`. "Views cannot execute effects" is box 3;
 "views cannot name transport" is box 2 hygiene that keeps the intent legible.
 
-### B4 — No raw styling outside `Design.Tokens` · **Box 2, in two halves**
+### B4 — Styling is typed classes; one named stylesheet · **Box 2, in three halves**
 
-The claim is *"no raw CSS"*, and it needs two checks because raw CSS has two
-syntaxes. Both were found false in an audit, one after the other:
+The claim is *"no raw CSS"*, and it needs three checks because raw CSS and raw
+class strings have different syntaxes, and one of them is not Elm at all.
 
 **Elm-level (`Factory.NoRawStyle`).** Bans `Html.Attributes.style`, `.class`,
-`.classList`, **the generic `Html.Attributes.attribute "style"`**, and elm-ui's
-`Element.htmlAttribute` escape hatch — outside `src/Design/Tokens.elm`. The last
-two each have a canary (`Violations/StyleGeneric.elm`, `Violations/StyleLaunder.elm`)
-because an earlier version of this rule caught only the named functions, so the
-generic spelling and the elm-ui laundering path both compiled clean.
+`.classList`, and the generic `Html.Attributes.attribute "style"` outside
+`src/Design/Tokens.elm`. The generic spelling has a canary
+(`Violations/StyleGeneric.elm`) because an earlier version caught only the named
+functions, so `attribute "style"` compiled clean.
 
-**Tree-level (check 11).** A `.css` file is not Elm, so `NoRawStyle` cannot see
-it — and this repo shipped `style.css` at the root, injected into every page by
-`elm-pages.config.mjs`, while this section claimed raw CSS was banned. Check 11
-now refuses any `.css` file and any injected `stylesheet` link.
+**A class the extractor cannot see (`Factory.ClassesAreLiteral`).** Every class is
+a typed value (`Tw.p Theme.s4`), so a misspelling does not compile. But
+`elm-tailwind-classes` extracts by walking syntax: `classes (List.map Tw.p xs)`,
+`classes [ Tw.gap param ]`, and `classes (a ++ b)` all compile, render the class
+into the DOM, and generate no rule. The rule rejects every shape the extractor
+cannot read, naming the expression. See ADR 0024.
+
+**Output-level (checks 11, 11b, 11c).** Three facts no AST rule can see:
+
+- check 11 — exactly one `.css` file exists, by literal path (`app/style.css`),
+  and it is imported from `index.js` so Vite owns it. A new stylesheet fails by
+  name.
+- check 11b — every class in the built HTML has an exact rule in the built CSS,
+  parsed by selector and unescaped, not by substring. It also enforces a surplus
+  ratio, which is what catches Tailwind scanning the generated `.elm-tailwind/`
+  catalog (175 KB before the fix, 8.2 KB after).
+- check 11c — `Tw.raw` is confined to `Design.Tokens` with a budget of two.
+
+`app/style.css` holds only what Elm cannot express: `@theme` tokens, `body`
+typography, and `@font-face` metric overrides. Every colour, font, and radius
+name used by the app is declared there once and referenced through the generated
+`Theme` module.
 
 An agent that can write `style "margin-top" "13px"` will, and will pick a
 different 13px next time. `class` is banned for the same reason as a hallucinated
@@ -443,10 +460,12 @@ in `src/` produces `Factory.NoRawStyle reports 1 finding(s) in src/ or app/`.
 
 ## What is deliberately *not* here
 
-- **elm-ui 2.0.** Unreleased; it renames `Element` to `Ui` and deletes the
-  `Element` module. Depending on a branch is not a foundation. `renderedTypes`
-  already lists `Element`, so adopting 1.1.8 or 2.0 later is a manifest edit plus
-  a real decision, not a silent gap.
+- **A second styling system alongside Tailwind.** `elm-css` injects a hidden
+  `<span>` as the first child of every styled node, which shifts DOM sibling
+  indices; `elm-ui` cannot express a theme token or compose `Html` without a
+  laundering call. Both are recorded as rejected in ADR 0006. Two systems claiming
+  the cascade is a precedence bug waiting to happen, and neither buys back the
+  compiler check `elm-tailwind-classes` already gives.
 - **A `Refreshing` state.** See D4.
 - **A second `Effect` channel in `src/`.** See C1.
 - **Custom `Msg` per route.** See A4.

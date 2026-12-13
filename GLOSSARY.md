@@ -25,7 +25,7 @@ vocabulary. Concept rows may stay proposed; a type may not.
 | --- | --- | --- | --- |
 | **box** | concept | What enforces a claim. Box 3 = the compiler; Box 2 = a check in this repo; Box 1 = prose. | A difficulty rating. Also not the guarantee itself: the box is *how*, the guarantee is *what*. See `docs/adr/0010-three-boxes.md`. |
 | **slice** | concept | A page's `update`/`view` pair over the flat app `Model` and `Msg`. `Page.Home.update : Msg -> Model -> ( Model, Cmd Msg )`. | A component. A slice has no boundary, no own message type, no `init`. |
-| **component** | concept | The *banned* arrangement: a page with its own `Model`/`Msg` and a wrapper constructor delegating to it. | A reusable view function. A plain `view : Model -> Element msg` is not a component and is fine. |
+| **component** | concept | The *banned* arrangement: a page with its own `Model`/`Msg` and a wrapper constructor delegating to it. | A reusable view function. A plain `view : Model -> Html msg` is not a component and is fine. |
 | **shell** | concept | `app/Shared.elm`: the layout and lifecycle adapter elm-pages calls. | A page, or anything stateful. `Model = ()`, `Msg = Never`. |
 | **route** | concept | A module in `app/Route/`. The framework boundary: it receives the URL and aliases the app's `Model`/`Msg`. | A page. A route decides *which* page; a page decides *what it does*. |
 | **page** | concept | A slice in `src/Page/`, plus the route that reaches it. | A route. See the row above; the words are not interchangeable. |

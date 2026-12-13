@@ -50,12 +50,16 @@ and stays silent on the recorded false-positive files.
 | The same rule catches the **rename** case (`Action`, not `Msg`) | a payload by any other name is the same nesting | `Violations/Renamed.elm` |
 | A domain payload is not treated as nesting | `SucceededSaveAccount Email` is data, not a child | `Allowed.elm` (false positive) |
 | Rendering functions reach no transport module — transitively, and through aliases | the compiler lets a `view` call `Http.get` | `Violations/Render.elm` |
-| Rendering-ness is structural (records, `Element`, elm-pages `View`) | a name list of rendered types cannot be complete | `Violations/Render.elm` |
+| Rendering-ness is structural (records, `Html`, elm-pages `View`) | a name list of rendered types cannot be complete | `Violations/Render.elm` |
 | A callback record is **not** a rendering function | `SharedTemplate` holds `Cmd`-producing callbacks; misclassifying it flags viable boilerplate | `Allowed.elm` (false positive) |
-| No raw CSS outside `Design.Tokens` | elm-ui makes CSS *unnecessary*, not unrepresentable | `Violations/Style.elm` |
+| No raw `class`/`style` outside `Design.Tokens` | a typed `Tailwind` value makes a raw string unnecessary, not unrepresentable | `Violations/Style.elm` |
 | The generic spelling `Attributes.attribute "style"` is caught too | banning `style` while allowing the generic constructor bans an import path, not a decision | `Violations/StyleGeneric.elm` |
-| elm-ui's `htmlAttribute` escape hatch is caught | it re-injects a whole `Html.Attribute`, so `style` can be laundered through it | `Violations/StyleLaunder.elm` |
-| No hand-written stylesheet ships, and none is injected | a `.css` file is not Elm, so the AST rule cannot see it | gate check 11 |
+| A raw attribute laundered through `Html.Attributes.map` is caught | `StyleLaunder` re-injects a whole `Html.Attribute`, so `style` can be smuggled that way | `Violations/StyleLaunder.elm` |
+| Exactly one stylesheet exists, by name, and none is injected | a `.css` file is not Elm, so the AST rule cannot see it | gate check 11 |
+| Every class list is written in a form the extractor reads | `List.map`, a parameter, or a spliced list all compile and extract nothing | `Violations/ClassComputed.elm` |
+| Every class the app renders has an exact rule in the built CSS | a literal name (`Tw.raw "bg-missing"`) extracts but emits nothing | gate check 11b |
+| `Tw.raw` is confined to `Design.Tokens`, with a budget | an unguarded escape hatch is hand-written CSS with extra steps | gate check 11c |
+| Generated source directories exist before any check reads a file | a fresh clone does not compile; the gate would judge missing files | gate check 0 |
 | Messages are past-tense facts | naming is a convention the compiler ignores | `Violations/Naming.elm` |
 | Every `Msg` constructor is produced somewhere | `NoUnused` counts a `case` match as use | `Violations/Dead.elm` |
 | A message that is produced and then discarded still escapes the dead-message rule | positional analysis, not flow analysis | `Violations/DeadButSent.elm` (recorded limit) |
@@ -79,7 +83,7 @@ and stays silent on the recorded false-positive files.
 | **`src/` and `app/` compile together** | `elm-review` parses, `elm-format` prints, `elm-test` compiles `tests/` — none compiles the generated entry point | gate check 7 |
 | **A declared API route has a body on disk** | `preRender` with an empty list registers a pattern and writes no file | gate check 8 |
 | **The client decodes exactly what the server encodes** | a contract tested only against a fixture round-trips through itself | `tests/ContractTest.elm` |
-| **Each documented evasion actually fails the gate, for the stated reason** | a gate can be weakened into a green button; a pasted transcript cannot tell | `scripts/self-test.sh` (37 rows: 30 asserted to fail, 2 asserted to hold, 2 asserted to print an invariant, 2 asserted to turn the gate red on a user-visible break, run in CI); a row whose mutation changes no file is reported dead, not passed |
+| **Each documented evasion actually fails the gate, for the stated reason** | a gate can be weakened into a green button; a pasted transcript cannot tell | `scripts/self-test.sh` (44 rows: 37 asserted to fail, 2 asserted to hold, 2 asserted to print an invariant, 3 asserted to turn the gate red on a user-visible break, run in CI); a row whose mutation changes no file is reported dead, not passed |
 | **The add-a-page recipe still describes this tree** | a stale recipe is worse than none: it sends an agent confidently down a path that does not compile | `scripts/check-recipe.py` (check 12) |
 | **No explanatory comment survives, unless it is an ADR** | a comment is unchecked prose that drifts; Elm cannot reject one | `Violations/Comment.elm`; check 1 + check 13 |
 | **The comment ratchet cannot drift ahead of reality** | a listed file whose comments are gone looks handled and is not | gate check 13, both directions |
@@ -169,9 +173,9 @@ This is the residue. An agent must not assume any of it is enforced.
   Anything that must persist belongs in the URL or in a backend. This is a
   property of the shape, not a check.
 - **URL construction goes through `Design.Tokens.link`.** Nothing enforces it.
-  `Element.link` takes a plain `String`, and `Factory.NoRawAssetPath` fires only
-  on asset-shaped literals (`/x.png`), so `{ url = "/order/1" }` written directly
-  in a page compiles clean. An earlier version of the `link` doc claimed the rule
+  `Html.a` takes a plain `String` href, and `Factory.NoRawAssetPath` fires only
+  on asset-shaped literals (`/x.png`), so `[ Attr.href "/order/1" ]` written
+  directly in a page compiles clean. An earlier version of the `link` doc claimed the rule
   refused it; it does not. The gap is tracked as
   `.scratch/docs-quality/issues/15-navigation-urls.md`, so it is a known decision
   point rather than a sentence next to the code that reads as settled.

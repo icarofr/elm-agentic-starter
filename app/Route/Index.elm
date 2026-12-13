@@ -12,10 +12,10 @@ module Route.Index exposing
 import BackendTask exposing (BackendTask)
 import Design.Tokens
 import Effect
-import Element
 import FatalError exposing (FatalError)
 import Head
 import Head.Seo as Seo
+import Html
 import Model as AppModel
 import Page.Account as Account
 import Page.Home as Home
@@ -128,10 +128,8 @@ view _ _ model =
     { title = "Factory Starter"
     , body =
         [ Design.Tokens.layout
-            (Element.column [ Element.spacing 32, Element.width Element.fill ]
-                [ Element.map PagesMsg.fromMsg (Account.view model)
-                , Element.map PagesMsg.fromMsg (Home.view model)
-                ]
-            )
+            [ Html.map PagesMsg.fromMsg (Account.view model)
+            , Html.map PagesMsg.fromMsg (Home.view model)
+            ]
         ]
     }

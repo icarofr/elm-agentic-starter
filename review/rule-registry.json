@@ -35,6 +35,16 @@
       ]
     },
     {
+      "id": "Factory.ClassesAreLiteral",
+      "module": "Factory.ClassesAreLiteral",
+      "canaries": [
+        "src/Violations/ClassComputed.elm"
+      ],
+      "falsePositive": [
+        "src/Allowed.elm"
+      ]
+    },
+    {
       "id": "Factory.MessageNaming",
       "module": "Factory.MessageNaming",
       "canaries": [

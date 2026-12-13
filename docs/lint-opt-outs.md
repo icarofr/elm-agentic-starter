@@ -21,12 +21,13 @@ than by mistake.
 | `src/Api` | The reserved home for `elm-graphql` output. Nothing generates it today and this scaffold declares no GraphQL dependency (ADR 0009); the entry exists so the directory is already ignored the day it is generated. |
 | `.elm-pages` | `elm-pages`'s generated application entry point. Regenerated on every build; a finding is about the generator, not this tree. |
 | `gen` | The reserved home for code generated from an API schema. Empty today for the same reason as `src/Api`: declaring the exemption is what makes adding a generator a visible manifest edit rather than an instant blind spot. |
+| `.elm-tailwind` | `elm-tailwind-classes` writes the typed Tailwind API here: one definition per utility the package knows, about 14,700 lines. It is regenerated on demand and never edited, so a finding in it is a finding about the generator. Check 0 regenerates it before the gate reads any file, which is what keeps a fresh clone and a warm tree judged identically. |
 
 The list is deliberately short. A directory of hand-written code is never exempt:
 if a rule is wrong about a hand-written file, the rule is discussed in an ADR,
 not silenced by path. Check 5 refuses any `ignoredDirectories` entry inside a
 `source-directories` path unless it is named in `generatedOutput`, which is the
-same three paths above (ADR 0009).
+same four paths above (ADR 0009).
 
 ## Rules turned off entirely
 
