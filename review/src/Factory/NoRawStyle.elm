@@ -212,7 +212,7 @@ genericBannedAttribute literal range =
                 ++ "\"` is a banned styling attribute spelled generically."
         , details =
             [ "`attribute \"style\" …` bypasses the `style` check while doing the same thing."
-            , "Use elm-ui's typed attributes, or a token exported from `"
+            , "Use a typed token exported from `"
                 ++ designTokenModule
                 ++ "`."
             ]
@@ -224,12 +224,13 @@ launderedAttribute : String -> Range -> Error {}
 launderedAttribute functionName range =
     Rule.error
         { message =
-            "`Element."
+            "`Html.Attributes."
                 ++ functionName
                 ++ "` re-injects a raw `Html.Attribute`, including styling."
         , details =
-            [ "It is the one way an elm-ui view can smuggle `style`/`class` past this rule."
-            , "If you need an attribute elm-ui does not model, add a token to `"
+            [ "It is one way a raw `style`/`class` can be smuggled past the direct checks,"
+            , "by building the attribute somewhere the rule does not look."
+            , "If you need an attribute no typed token models, add it to `"
                 ++ designTokenModule
                 ++ "` so the decision is reviewable."
             , "`Design.Tokens` itself is exempt, which is where such a bridge belongs."
