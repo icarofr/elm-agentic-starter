@@ -138,6 +138,19 @@ def comment_allowlist():
     return problems, f"allowlist matches reality: {len(listed)} app files"
 
 
+def _adr_names():
+    """Every ADR file name, computed once per process."""
+    global _ADR_NAMES
+    if _ADR_NAMES is None:
+        _ADR_NAMES = (
+            sorted(os.listdir("docs/adr")) if os.path.isdir("docs/adr") else []
+        )
+    return _ADR_NAMES
+
+
+_ADR_NAMES = None
+
+
 def doc_pointers():
     """Check 14: every pointer in the docs resolves.
 
@@ -193,7 +206,32 @@ def doc_pointers():
             if not os.path.exists(target):
                 problems.append(f"{doc} names {target}, which does not exist")
 
-    return problems, f"every doc pointer resolves ({len(docs)} docs)"
+        # **"See ADR NNNN" is a pointer, and it was unchecked.** A citation is how
+        # a doc hands off its reasoning: the reader is told the decision is
+        # recorded, follows the number, and finds nothing — or, worse, finds an
+        # unrelated decision under that number. Two existed in this tree when this
+        # check was added: `app/style.css` cited an ADR 0027 that was never
+        # written, and a new ADR cited 0036 as though it were already numbered.
+        # Both were written by an agent, which is the case the check is for: a
+        # number is easy to invent and invisible to every other check.
+        # `Cookout's ADR 0170` is somebody else's numbering, and checking it
+        # against this repo's files would be a false positive. A citation with a
+        # possessive in front names another project's record.
+        for match in re.finditer(r"(?<!'s )\bADR\s+(\d{4})\b", body):
+            number = match.group(1)
+            if number == "0000":
+                continue
+            if not os.path.exists(f"docs/adr/{number}-"):
+                # The file name carries a slug, so glob the prefix.
+                exists = any(
+                    name.startswith(number + "-") for name in _adr_names()
+                )
+                if not exists:
+                    problems.append(
+                        f"{doc} cites ADR {number}, which does not exist"
+                    )
+
+    return problems, f"every doc pointer and ADR citation resolves ({len(docs)} docs)"
 
 
 def glossary():
@@ -280,7 +318,11 @@ def harness_rows():
     script = root / "scripts/self-test.sh"
     doc = root / "docs/GUARANTEES.md"
 
-    helpers = ("run_one", "run_holds", "run_shows", "run_user_break")
+    # `run_green` is a fifth verdict: the tree is *correct* and the gate must stay
+    # green. `run_one` cannot express that, because a green gate satisfies "the
+    # expected string is absent" trivially — a rule that fires on working code
+    # would pass every rejection row about the code it is supposed to reject.
+    helpers = ("run_one", "run_holds", "run_shows", "run_user_break", "run_green")
     counts = {helper: 0 for helper in helpers}
     for line in script.read_text().splitlines():
         for helper in helpers:
@@ -288,22 +330,63 @@ def harness_rows():
                 counts[helper] += 1
     actual = sum(counts.values())
 
-    match = re.search(r"self-test\.sh` \((\d+) rows", doc.read_text())
-    if not match:
-        return ["GUARANTEES.md no longer states a self-test row count"], ""
+    # **Each count is a labelled claim, and each document states the same ones.**
+    # Matching a whole sentence with one regex drifted twice while this file was
+    # being written: inserting a `run_green` clause into the middle of the prose
+    # broke the pattern and the check reported "no row count stated" — true of
+    # the regex and false of the page. Each pattern below captures the number
+    # that precedes its own phrase, so a document can be re-wrapped, re-ordered
+    # or extended and still be read. What it cannot do is change a number.
+    #
+    # GATE.md was checked for *existence* only, so its table count drifted to 47
+    # while the script had 48: the same defect GUARANTEES.md had, in the file that
+    # tells a reader what the numbers mean. Both are derived now, from one table
+    # of claims, so they cannot disagree with each other or with the script.
+    CLAIMS = (
+        ("rows", r"(\d+) rows"),
+        ("run_one", r"(\d+) asserted to (?:be caught|fail)"),
+        ("run_holds", r"(\d+) asserted to \*?hold\*?"),
+        ("run_shows", r"(\d+) asserted to print an invariant"),
+        ("run_user_break", r"(\d+) asserted to turn the gate red"),
+        ("run_green", r"(\d+) asserted to leave a correct tree green"),
+    )
 
-    stated = int(match.group(1))
-    if stated != actual:
-        breakdown = ", ".join(f"{counts[h]} {h}" for h in helpers)
-        return (
-            [
-                f"GUARANTEES.md claims {stated} self-test rows, but the script has "
-                f"{actual} ({breakdown})"
-            ],
-            "",
-        )
+    def flattened(text: str) -> str:
+        """Collapse whitespace and markdown emphasis.
 
-    return [], f"GUARANTEES.md's {stated} row count matches the harness"
+        The claim is a number, not a line break or a font. GATE.md writes
+        `*hold*` and re-wraps its paragraph; neither may make a stated count
+        invisible to this check.
+        """
+        bare = re.sub(r"\*([^*]+)\*", r"\1", text)
+        return re.sub(r"\s+", " ", bare)
+
+    counts["rows"] = actual
+    problems = []
+    checked = []
+    for name, path in (
+        ("GUARANTEES.md", "docs/GUARANTEES.md"),
+        ("GATE.md", "docs/GATE.md"),
+    ):
+        body = flattened((root / path).read_text())
+        for key, pattern in CLAIMS:
+            found = re.search(pattern, body)
+            if not found:
+                problems.append(f"{name} no longer states the {key} count")
+                continue
+            stated = int(found.group(1))
+            if stated != counts[key]:
+                problems.append(
+                    f"{name} claims {stated} for {key}, but the harness has "
+                    f"{counts[key]}"
+                )
+        checked.append(name)
+
+    if problems:
+        return problems, ""
+
+    breakdown = ", ".join(f"{counts[h]} {h}" for h in helpers)
+    return [], f"{actual} self-test rows ({breakdown}) match GUARANTEES.md and GATE.md"
 
 
 def control_labels():

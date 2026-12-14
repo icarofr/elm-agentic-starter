@@ -192,7 +192,10 @@ cannot read, naming the expression. See ADR 0024.
   parsed by selector and unescaped, not by substring. It also enforces a surplus
   ratio, which is what catches Tailwind scanning the generated `.elm-tailwind/`
   catalog (175 KB before the fix, 8.2 KB after).
-- check 11c — `Tw.raw` is confined to `Design.Tokens` with a budget of two.
+- check 11c — `raw` is confined to `Design.Tokens` with a budget of two, and no
+  literal is spelled twice anywhere. This is `Factory.NoRawLiteralEscape`, a rule
+  rather than a script, because the two regex versions of it could not see
+  `import Tailwind exposing (raw)` or an aliased `T.raw` (ADR 0026).
 
 `app/style.css` holds only what Elm cannot express: `@theme` tokens, `body`
 typography, and `@font-face` metric overrides. Every colour, font, and radius

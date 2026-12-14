@@ -147,6 +147,46 @@ run_holds() {
 
 # name | command (runs with cwd = the copy) | expected output substring
 #
+# **The inverse of `run_one`, and it exists for a verdict `run_one` cannot
+# state.** `run_one` proves a mutation is caught. It cannot prove the *absence*
+# of a finding, because a green gate satisfies "the expected string is absent"
+# trivially. A rule that fires on working code passes every rejection row about
+# the broken code it is meant to reject; the two are distinguishable only by a
+# row that requires exit 0.
+#
+# The case that motivated this: `Factory.NoRawLiteralEscape` reports a literal
+# spelled twice. A rule that counted *every* `raw` in the token module, or that
+# resolved an unrelated `raw` binding to Tailwind, would have kept every
+# rejection row green and broken the real tree — and no `run_one` row can say so.
+run_green() {
+  local name="$1" mutation="$2"
+
+  if [ -n "$filter" ] && [[ "$name" != *"$filter"* ]]; then
+    return
+  fi
+
+  local dir
+  dir="$(mktemp -d)"
+  prepare "$dir"
+
+  ( cd "$dir" && eval "$mutation" ) >/dev/null 2>&1
+
+  local out code
+  out="$( cd "$dir" && bash scripts/verify.sh 2>&1 )"
+  code=$?
+  rm -rf "$dir"
+
+  if [ "$code" != "0" ]; then
+    bad "$name — the gate went RED on code that is correct"
+    printf '%s\n' "$out" | grep -E "^  FAIL" | head -4 | sed 's/^/        /'
+    return
+  fi
+
+  hold "$name"
+}
+
+# name | command (runs with cwd = the copy) | expected output substring
+#
 # A third shape, needed because not every mechanism is a guard that says yes or
 # no. The budget report's job is to *report honestly*: a stage with too few
 # runs must read `unjudged` rather than `PASS`, and an over-budget stage must
@@ -555,6 +595,11 @@ run_one \
   "is not a heading in that page"
 
 run_one \
+  "a doc citing an ADR number that was never written" \
+  'printf "\nSee ADR 0099 for the reasoning.\n" >> docs/GATE.md' \
+  "cites ADR 0099, which does not exist"
+
+run_one \
   "comment reintroduced in a clean file" \
   'printf "\n-- a new comment\n" >> src/Page/Home.elm' \
   "Factory.NoComment"
@@ -724,11 +769,11 @@ run_one \
 import re
 p = "docs/GUARANTEES.md"
 s = open(p).read()
-m = re.search(r"self-test\.sh` \((\d+) rows", s)
-s = s.replace(f"({m.group(1)} rows", f"({int(m.group(1)) - 1} rows", 1)
+m = re.search(r"(\d+) rows", s)
+s = s.replace(f"{m.group(1)} rows", f"{int(m.group(1)) - 1} rows", 1)
 open(p, "w").write(s)
 EOF' \
-  "self-test rows, but the script has"
+  "GUARANTEES.md claims"
 
 run_one \
   "the shell is given a message it could send" \
@@ -764,8 +809,9 @@ run_one \
 run_one \
   "a raw class outside the sanctioned token module" \
   'mutate "s|Tw.text_3xl|Tw.raw \"text-4xl\"|" src/Design/Tokens.elm
-   printf "\nraw : Tw.Tailwind\nraw =\n    Tw.raw \"flex\"\n" >> src/Page/Home.elm' \
-  "uses Tw.raw outside src/Design/Tokens.elm"
+   mutate "s|^import Html exposing (Html)|import Html exposing (Html)\nimport Tailwind as Tw|" src/Page/Home.elm
+   mutate "s|                    Tokens.p \"Loading…\"|                    Html.div [ Tw.classes [ Tw.raw \"flex\" ] ] [ Tokens.p \"Loading…\" ]|" src/Page/Home.elm' \
+  "is the escape hatch, and it belongs in \`Design.Tokens\`"
 
 run_one \
   "the stylesheet scan re-enabled, so the generated catalog ships" \
@@ -789,13 +835,50 @@ run_one \
   "safelist class(es) produced no rule"
 
 # The repetition half of 11c. This mutation is deliberately inside the *one*
-# file the location check allows `Tw.raw` in: a location-keyed exemption is
-# exactly what hid six copies of a literal in the project this was ported from,
-# so the row proves the exemption does not exist for repetition.
+# file the location half allows `raw` in: a location-keyed exemption is exactly
+# what hid six copies of a literal in the project this was ported from, so the
+# row proves the exemption does not exist for repetition.
 run_one \
-  "a Tw.raw literal spelled twice inside the token module" \
+  "a raw literal spelled twice inside the token module" \
   'mutate "s|\\[ Tw.raw \"max-w-shell\"|\\[ Tw.raw \"max-w-shell\"\\n            , Tw.raw \"max-w-shell\"|" src/Design/Tokens.elm' \
-  "Tw.raw literal(s) repeat"
+  "is spelled 2 times"
+
+# The three evasions the regex versions of 11c could not see, one row each. They
+# are separate rows because they fail through different mechanisms and a fix for
+# one is not a fix for the others: `exposing (raw)` puts the name in scope,
+# `as T` changes the qualifier, and a local binding shadows the name entirely.
+# Measured on the version this replaced: each of the first two reported
+# `OK 0 raw literal(s)` while the page carried a raw class.
+run_one \
+  "the raw hatch reached through an unqualified import" \
+  'mutate "s|import Html exposing (Html)|import Html exposing (Html)\nimport Tailwind exposing (Tailwind, raw)|" src/Page/Home.elm
+   mutate "s|        \\[ Tokens.h1 \"Orders\"|        [ Tokens.h1 \"Orders\"\n        , Tokens.p (raw \"smuggled\")|" src/Page/Home.elm' \
+  "is the escape hatch, and it belongs in \`Design.Tokens\`"
+
+run_one \
+  "the raw hatch reached through a second module alias" \
+  'mutate "s|import Html exposing (Html)|import Html exposing (Html)\nimport Tailwind as T exposing (raw)|" src/Page/Home.elm
+   mutate "s|        \\[ Tokens.h1 \"Orders\"|        [ Tokens.h1 \"Orders\"\n        , Tokens.p (T.raw \"smuggled\")|" src/Page/Home.elm' \
+  "is the escape hatch, and it belongs in \`Design.Tokens\`"
+
+# **The other direction, and it is not a formality.** A rule that fires on
+# correct code passes every rejection row below it, because `run_one` only asks
+# whether a broken tree was caught. These three are correct trees that a
+# plausible implementation would reject: one that counted every `raw` token as a
+# repetition, one off by one on the budget, and one that matched the *word* `raw`
+# wherever it appeared instead of the function it resolves to.
+run_green \
+  "the tree as shipped is green" \
+  'true'
+
+run_green \
+  "a second, distinct raw literal inside the budget stays green" \
+  'mutate "s|\\[ Tw.raw \"max-w-shell\"|\\[ Tw.raw \"max-w-shell\"\n            , Tw.raw \"max-w-prose\"|" src/Design/Tokens.elm'
+
+run_green \
+  "an identifier that merely spells raw is not a use of the hatch" \
+  'mutate "s|^import Shared.RemoteData as RemoteData|import Shared.RemoteData as RemoteData\n\n\nrawWidth : String\nrawWidth =\n    \"w-full\"|" src/Page/Home.elm
+   mutate "s|                    Tokens.p \"Loading…\"|                    Tokens.p (rawWidth ++ \"Loading…\")|" src/Page/Home.elm'
 
 run_one \
   "the stylesheet loaded from a link instead of the bundle" \

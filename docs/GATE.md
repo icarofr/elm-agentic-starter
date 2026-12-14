@@ -23,8 +23,7 @@ column is the reason to keep it, not decoration.
 | 10 | `elm-format --validate` and `elm-test` | formatting drift, and a logic regression |
 | 11 | Exactly one `.css` file exists, by literal path (`app/style.css`); it declares `@import "tailwindcss" source(none)`, is imported by `index.js`, and no stylesheet `<link>` is injected | a second stylesheet is a style channel no rule sees; a `<link>` is a copy the bundler does not own; and a bare import puts the generated catalog back in the bundle (ADR 0006, ADR 0024) |
 | 11b | Every class in the built HTML has an **exact** rule in the built CSS, parsed by selector and unescaped, plus a surplus ratio | a class rendered and not styled: a `Tw.raw` naming no utility, or Tailwind's filesystem scan compiling the 14,700-line generated catalog into the bundle (175 KB before the fix). A substring check passes a stylesheet with `.border` deleted while `.border-t` remains (ADR 0024) |
-| 11c | `Tw.raw` appears only in `src/Design/Tokens.elm`, at most twice | an unguarded escape hatch is hand-written CSS with extra steps (ADR 0024) |
-| 11c-ii | No `Tw.raw` literal is spelled more than once **anywhere**, the token module included | a literal written twice is a token that was never named. The location half passes a module repeating one literal six times; this half passes a page writing one raw class inline. Neither subsumes the other (ADR 0024) |
+| 11c | `raw` — `Tw.raw`, unqualified via `import Tailwind exposing (raw)`, or aliased via `import Tailwind as T` — appears only in `src/Design/Tokens.elm`, at most twice, and no literal is spelled more than once **anywhere**, the token module included | an unguarded escape hatch is hand-written CSS with extra steps, and a repeated literal is a token that was never named. The two halves do not subsume each other: a location check passes a module repeating one literal six times, a repetition check passes a page writing one raw class inline. **This is `Factory.NoRawLiteralEscape`, a rule, after two regex versions of it failed to see an alias** (ADR 0024, ADR 0026) |
 | 11d | The emitted stylesheet is **exactly** the safelist — set equality in both directions — and under a byte ceiling | an over-ship 11b cannot see: 175 KB and 2,058 rules to style 30 classes, with 11b green. Also an under-ship: a `Tw.raw` that names no utility, which 11b misses when the token is on a route the build never renders (ADR 0024) |
 | 12 | `docs/ADDING_A_PAGE.md` matches exports and routes | a recipe that sends an agent confidently down a path that does not compile |
 | 13 | The comment allowlist matches reality, both directions | a listed file with no comments left (the ratchet rotting into a record of work never done) |
@@ -39,11 +38,13 @@ column is the reason to keep it, not decoration.
 `scripts/self-test.sh` mutates a throwaway copy of the tree once per documented
 evasion and asserts the gate catches each one **for the stated reason**. A check
 that fails for the wrong reason is as bad as one that passes: it teaches you to
-distrust the gate. The table is 46 rows — 39 asserted to be caught, 2
+distrust the gate. The table is 52 rows — 42 asserted to be caught, 2
 asserted to *hold* (a legitimate loosening the guard must not refuse, e.g.
-adopting a rule), 2 asserted to print an invariant, and 3 asserted to turn the
-gate red on a user-visible break — because a harness that can only assert failure cannot tell a
-working guard from one that refuses everything.
+adopting a rule), 2 asserted to print an invariant, 3 asserted to turn the
+gate red on a user-visible break, and 3 asserted to leave a correct tree green —
+because a harness that can only assert failure cannot tell a working guard from
+one that refuses everything, and one that only asserts failure cannot tell a
+correct rule from one that also fires on correct code.
 
 `scripts/lint-config-guard.sh` compares the guard surface (rules, canaries,
 dependency triage, `generatedOutput`) against the merge base. Loosening it fails

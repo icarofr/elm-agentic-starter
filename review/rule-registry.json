@@ -115,6 +115,16 @@
         "src/Violations/Comment.elm"
       ],
       "falsePositive": []
+    },
+    {
+      "id": "Factory.NoRawLiteralEscape",
+      "module": "Factory.NoRawLiteralEscape",
+      "canaries": [
+        "src/Violations/RawEscape.elm"
+      ],
+      "falsePositive": [
+        "src/AllowedRaw.elm"
+      ]
     }
   ]
 }

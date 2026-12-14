@@ -137,8 +137,20 @@ for entry in report.get("errors", []):
 if not by_rule:
     print("OK application code passes every rule")
 else:
+    # **The message, not only the count.** A rollup says which rule fired; it
+    # does not say what it saw, so a self-test row could only pin the rule name —
+    # which the same rule prints for a *different* finding, and which a row that
+    # mutated the wrong thing could satisfy by accident. Two lines per rule: the
+    # count (which the lint ratchet also reads) and each message indented under
+    # it, so the failure explains itself and a row can assert wording only this
+    # rule can produce.
     for rule, n in sorted(by_rule.items()):
         print(f"FAIL {rule} reports {n} finding(s) in src/ or app/")
+        for entry in report.get("errors", []):
+            for err in entry.get("errors", []):
+                if err["rule"] == rule:
+                    where = entry["path"].split("/")[-1]
+                    print(f"    {where}: {err['message']}")
 PY
 )
 
@@ -915,106 +927,52 @@ else
   fail=1
 fi
 
-# ------------------------------------------ 11c. the raw-class escape budget
-note "11c. Tw.raw appears only in the sanctioned token module, and rarely"
-
-# **Two escape hatches, one place.**
+# ------------------------------------------ 11c. the raw-class escape hatch
+note "11c. `raw` is confined to the token module, budgeted, and spelled once"
 #
-# `Tw.raw` exists because the generated API is incomplete: container widths
-# (`max-w-6xl`) and arbitrary properties (`[grid-template-columns:1fr_2fr]`) have
-# no typed constructor. That is a real gap, so the hatch is real — but an
-# unguarded hatch is just hand-written CSS with extra steps, which is the thing
-# check 11 forbids.
+# **This check is a rule, and it did not start as one.**
 #
-# So: `Tw.raw` may appear only in `src/Design/Tokens.elm`, and at most
-# RAW_BUDGET times. Confining it makes the file the one place a reviewer checks;
-# the budget makes growth visible. A page that wants a raw class must add a named
-# token, which is the design decision this repo actually wants to force.
-RAW_BUDGET=2
-raw_check=$(python3 - "$RAW_BUDGET" <<'RAWPY'
-import os, re, sys
-
-budget = int(sys.argv[1])
-sanctioned = os.path.join("src", "Design", "Tokens.elm")
-pattern = re.compile(r"\bTw\.raw\b")
-skip_dirs = {"node_modules", "elm-stuff", "dist", ".git", ".elm-pages", "gen",
-             ".elm-tailwind", ".netlify", "docs", "scripts", "tests", "canary",
-             "review"}
-
-
-def code_only(body):
-    """Strip comments before counting.
-
-    The first version counted every occurrence in the file, so documenting the
-    escape hatch in a module doc pushed the count over budget — the check was
-    measuring prose, not uses. A budget that punishes explaining itself is a
-    budget that teaches people to delete the explanation.
-    """
-    body = re.sub(r"\{-.*?-\}", "", body, flags=re.S)
-    return re.sub(r"--[^\n]*", "", body)
-
-problems = []
-total = 0
-for dirpath, dirnames, filenames in os.walk("."):
-    dirnames[:] = [d for d in dirnames if d not in skip_dirs]
-    for name in filenames:
-        if not name.endswith(".elm"):
-            continue
-        path = os.path.normpath(os.path.join(dirpath, name))
-        if path == os.path.normpath(sanctioned):
-            total += len(pattern.findall(code_only(open(path).read())))
-            continue
-        hits = [
-            number
-            for number, line in enumerate(open(path), 1)
-            if pattern.search(line) and not line.strip().startswith("--")
-        ]
-        for number in hits:
-            problems.append(
-                path + ":" + str(number) + " uses Tw.raw outside " + sanctioned
-                + "; add a named token to Design.Tokens instead"
-            )
-
-if total > budget:
-    problems.append(
-        sanctioned + " uses Tw.raw " + str(total) + " times, over the budget of "
-        + str(budget) + "; name the class or widen the budget deliberately"
-    )
-
-if problems:
-    for problem in problems:
-        print("FAIL " + problem)
-    raise SystemExit
-print("OK Tw.raw confined to " + sanctioned + " (" + str(total) + "/" + str(budget) + " uses)")
-RAWPY
-)
-case "$raw_check" in
-  OK*)  ok "${raw_check#OK }" ;;
-  FAIL*) bad "${raw_check#FAIL }" ;;
-  *)    bad "raw-class check produced no verdict" ;;
-esac
-
-# **The second half of the same check, and it does not subsume the first.**
+# It was two Python blocks here: one matched the spelling `Tw\.raw` to ask where
+# the hatch was used, the other matched the same spelling again to ask whether a
+# literal was repeated. Both were claims about *text* in a language whose whole
+# point is *names*, so both were defeatable by a spelling they did not enumerate:
 #
-# The check above asks *where* `Tw.raw` may appear and *how many*. That is a
-# location-and-count question, and it cannot see the defect this half exists for:
-# the same literal written twice inside the one module that is allowed to write
-# it. In the project this was ported from, a first version exempted the token
-# module on the reasoning that "the literal appearing once there is the
-# definition" — which is true only for a literal that appears once. Six copies of
-# one reset, three of a leading value, and seven more literals twice were hiding
-# behind that exemption, inside the exempted file.
+#     import Tailwind as Tw exposing (Tailwind, raw)   -- `raw` now in scope
+#     import Tailwind as T exposing (raw)              -- an alias for the alias
 #
-# The two questions are independent in both directions: a location check passes a
-# module that repeats `max-w-shell` three times; a repetition check passes a page
-# that writes one raw class inline. Repetition is a token that was never named.
-note "11c-ii. No Tw.raw literal is spelled twice, the token module included"
-raw_literals=$(python3 scripts/check-raw-literals.py 2>&1)
-case "$raw_literals" in
-  OK*)  ok "${raw_literals#OK }" ;;
-  FAIL*) bad "${raw_literals#FAIL }" ;;
-  *)    bad "raw-literal check produced no verdict" ;;
-esac
+#     Tw.classes [ raw "max-w-2xl" ]     -- no `Tw.` to match
+#     Tw.classes [ T.raw "max-w-2xl" ]   -- no spelling a regex can predict
+#
+# Measured on the version this replaced: a module imported `raw` unqualified and
+# spelled one literal twice; the location check counted 0 uses and the repetition
+# check reported `OK 0 Tw.raw literal(s)`. Nothing else noticed, because the class
+# still extracts, so the stylesheet stayed byte-identical and 11b and 11d stayed
+# green. The old harness covered 11c with two rows that both wrote `Tw.raw` — it
+# proved the matcher worked on the form it looked for, and nothing about the form
+# it did not.
+#
+# `Factory.NoRawLiteralEscape` asks the compiler instead. A name lookup table
+# resolves `raw`, `T.raw` and `Tw.raw` to the module that defines them, so one
+# pass answers both questions — the location and count, and the repetition the
+# token module itself is not exempt from — for every spelling. The canary
+# `src/Violations/RawEscape.elm` writes all three spellings, and the self-test
+# asserts the rule fires on each; that row is the one the old text checks could
+# not pass.
+
+# **Enforcement is check 1 above, and this line says so rather than repeating it.**
+#
+# Check 1 runs every configured rule against `src/` and `app/` and takes its
+# verdict from elm-review's JSON report, so a `NoRawLiteralEscape` finding on the
+# real tree already fails this gate. Re-running the review here would be a second
+# verdict on the same fact, and the previous version of this check is what a
+# second verdict bought: two text matchers that agreed with each other and with
+# nothing the compiler knew.
+if npx --yes elm-review --config review --rules Factory.NoRawLiteralEscape 2>&1 \
+     | grep -q "UNKNOWN FILTERED RULE"; then
+  bad "Factory.NoRawLiteralEscape is not registered, so nothing enforces 11c"
+else
+  ok "enforced by Factory.NoRawLiteralEscape (check 1 is its verdict)"
+fi
 
 # ------------------------------- 11d. the stylesheet is exactly the safelist
 #

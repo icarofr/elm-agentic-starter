@@ -91,10 +91,17 @@ class.
   a `stack` taking `Theme.Spacing` rendered `gap-4` for `S5`, and `gap-5` was never
   generated. That is a real constraint on the API, and it is why the primitives
   are the shape they are.
-- Adding a utility the generator does not name needs a `Tw.raw`, which needs a
-  budget edit in `scripts/verify.sh`. That friction is deliberate, and 11c-ii adds
-  a second condition: each literal may be spelled only once, so a `Tw.raw` cannot
-  become a de-facto constant repeated in the module that is allowed to hold it.
+- Adding a utility the generator does not name needs a `raw`, which needs a
+  budget edit in `Factory.NoRawLiteralEscape`. That friction is deliberate, and
+  the rule adds a second condition: each literal may be spelled only once, so a
+  `raw` cannot become a de-facto constant repeated in the module that is allowed
+  to hold it.
+- **The check is a rule, not a script, because it asks about resolution.** This
+  was a measured correction: two text checks matched `Tw\.raw`, and
+  `import Tailwind exposing (raw)` or `import Tailwind as T` made both report
+  zero uses while the class generated normally. A rule with a name lookup table
+  resolves every spelling to the defining module, which is a claim a regex cannot
+  make (ADR 0026).
 
 ## Evidence
 
@@ -106,7 +113,10 @@ class.
   Tailwind import, the `source(none)` clause, the `index.js` import, no injected
   `<link>`. Each fails by name in the self-test.
 - `scripts/check-css-exact.py` — 11d's set equality and byte ceiling.
-- `scripts/check-raw-literals.py` — 11c-ii, the repetition half.
+- `review/src/Factory/NoRawLiteralEscape.elm` — 11c: location, budget and
+  repetition in one name-resolving pass.
+- `canary/src/Violations/RawEscape.elm` — `Tw.raw`, unqualified `raw` and aliased
+  `T.raw` spelling one literal three times; the rule reports all three.
 - Measured: deleting `.border` from a built stylesheet fails 11b with the exact
   class while `.border-t` remains; removing `source(none)` fails 11d with 1,827
   over-shipped rules; a `Tw.raw` naming no utility fails 11d as under-shipped.

@@ -50,3 +50,4 @@ longer uses is worse than no ADR, which is why rewriting is allowed at all.
 | [0023](0023-name-what-you-trust.md) | The report must name what it trusts | asking what a Box 3 row actually guarantees |
 | [0024](0024-classes-are-checked-twice.md) | A class is checked at the source and at the output | writing a class, or a rule that emits one |
 | [0025](0025-generated-code-is-produced-first.md) | Generated source directories exist before the gate reads | adding a generator, or a fresh clone fails |
+| [0026](0026-a-check-inside-the-gate-is-still-a-rule.md) | A check inside the gate is still a rule, or it is a spellchecker | writing a `scripts/` check that reads Elm |

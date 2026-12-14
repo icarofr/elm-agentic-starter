@@ -52,8 +52,14 @@ Styling is `elm-tailwind-classes`. `Design.Tokens` is the only module that
 chooses a class; pages compose it. Three ways a class fails silently, each with a
 check: written in a form the extractor cannot read (`Factory.ClassesAreLiteral`),
 a literal that names no utility (check 11b, which parses the built CSS), or a
-`Tw.raw` outside `Design.Tokens` (check 11c). A class list cannot be spliced —
-`classes (a ++ b)` extracts nothing — so reuse is a function taking children.
+`raw` outside `Design.Tokens` (`Factory.NoRawLiteralEscape`, which also rejects a
+literal spelled twice). A class list cannot be spliced — `classes (a ++ b)`
+extracts nothing — so reuse is a function taking children.
+
+The hatch is `Tw.raw`, and reaching it is a `Design.Tokens` edit, never a page
+edit. The rule resolves the callee through the import table, so `raw` imported
+with `exposing` and `T.raw` behind an alias are the same call; the regex version of
+this check shipped green on both (ADR 0026).
 
 `Factory.NoComment` does not reach the JS files — that rule inspects Elm — so a
 comment here is unchecked prose. Prefer an ADR.

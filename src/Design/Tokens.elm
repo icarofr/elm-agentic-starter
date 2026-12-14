@@ -45,8 +45,10 @@ is therefore a deliberate edit to this file, which is the point.
 `Tw.raw "max-w-shell"` is the only string class in the tree. The generated
 `max_w` takes a numeric `Spacing` and has no constructor for a named container
 width, so the name comes from `--container-shell` in `app/style.css` instead.
-Check 11c allows `Tw.raw` only in this module, at most twice, and check 11c-ii
-requires each literal to be spelled exactly once anywhere in `src/` or `app/`.
+Check 11c allows `raw` only in this module, at most twice, and requires each
+literal to be spelled exactly once anywhere in `src/` or `app/`. Both conditions
+are `Factory.NoRawLiteralEscape`, which reads a name lookup table, so an
+unqualified `raw` or an aliased `T.raw` is caught the same as `Tw.raw`.
 
 @docs Align, ColumnCount, Measure, Space
 

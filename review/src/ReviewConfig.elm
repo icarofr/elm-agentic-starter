@@ -13,6 +13,7 @@ import Factory.NoComment
 import Factory.NoDeadMessage
 import Factory.NoEffectInSlices
 import Factory.NoRawAssetPath
+import Factory.NoRawLiteralEscape
 import Factory.NoRawStyle
 import Factory.NoRenderEffect
 import Factory.NoRouteState
@@ -63,6 +64,7 @@ config =
         , Factory.NoChildMessage.rule
         , Factory.NoRawStyle.rule
         , Factory.ClassesAreLiteral.rule
+        , Factory.NoRawLiteralEscape.rule
         , Factory.MessageNaming.rule
         , Factory.NoDeadMessage.rule
         , Factory.NoEffectInSlices.rule
@@ -84,6 +86,7 @@ requiredRuleIds =
     , "Factory.NoChildMessage"
     , "Factory.NoRawStyle"
     , "Factory.ClassesAreLiteral"
+    , "Factory.NoRawLiteralEscape"
     , "Factory.MessageNaming"
     , "Factory.NoComment"
     ]
