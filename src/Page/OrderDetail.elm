@@ -54,22 +54,27 @@ view model =
                 Tokens.p "This order no longer exists."
 
             Just order ->
-                Tokens.column
+                Tokens.sidebar Tokens.SpaceS6
                     [ Tokens.card
-                        [ Tokens.p ("Order " ++ String.fromInt order.id)
-                        , Tokens.p ("Total " ++ orderTotal order)
-                        ]
-                    , Tokens.textInput
-                        { onChange = UpdatedQuantity
-                        , text = model.orderDetail.quantity
-                        , label = "Quantity"
-                        }
-                    , Tokens.button ClickedBuyAgain "Buy again"
-                    , if List.isEmpty model.orderDetail.bought then
-                        Tokens.p "Not bought yet."
+                        [ if List.isEmpty model.orderDetail.bought then
+                            Tokens.p "Not bought yet."
 
-                      else
-                        Tokens.p (boughtSummary model.orderDetail.bought)
+                          else
+                            Tokens.p (boughtSummary model.orderDetail.bought)
+                        ]
+                    ]
+                    [ Tokens.column
+                        [ Tokens.card
+                            [ Tokens.p ("Order " ++ String.fromInt order.id)
+                            , Tokens.p ("Total " ++ orderTotal order)
+                            ]
+                        , Tokens.textInput
+                            { onChange = UpdatedQuantity
+                            , text = model.orderDetail.quantity
+                            , label = "Quantity"
+                            }
+                        , Tokens.button ClickedBuyAgain "Buy again"
+                        ]
                     ]
         ]
 

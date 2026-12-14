@@ -69,13 +69,15 @@ view model =
 
 signInForm : String -> Maybe String -> Html Msg
 signInForm draft error =
-    Tokens.column
+    Tokens.stack Tokens.SpaceS4
         [ Tokens.textInput
             { onChange = UpdatedEmailDraft
             , text = draft
             , label = "Email"
             }
-        , Tokens.button ClickedSaveAccount "Save"
+        , Tokens.cluster Tokens.AlignCenter
+            [ Tokens.button ClickedSaveAccount "Save"
+            ]
         , case error of
             Nothing ->
                 Html.text ""

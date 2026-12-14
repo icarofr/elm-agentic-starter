@@ -98,6 +98,26 @@ class written in a form the Tailwind extractor cannot read (a `List.map`, a
 parameter, a spliced list) fails it too — see ADR 0024. If a page needs a new
 class, add a named token to `Design.Tokens` rather than spelling it here.
 
+**Arrange with a primitive, not with `gap` classes.** The five arrangements are:
+
+| Token | Use |
+| --- | --- |
+| `Tokens.stack space children` | a vertical rhythm; `space` is `Tokens.SpaceS0`…`SpaceS8` |
+| `Tokens.column children` | `stack` at the default spacing |
+| `Tokens.row children` | a horizontal pair that must not wrap (label + value) |
+| `Tokens.cluster align children` | a wrapping row (toolbar, tag list); `align` is `Tokens.AlignStart`/`AlignCenter`/`AlignEnd` |
+| `Tokens.sidebar space aside children` | main region plus an aside that folds above it when narrow |
+| `Tokens.columns count children` | equal columns; `count` is `Tokens.OneColumn`…`FourColumns` |
+| `Tokens.frame measure children` | a centred reading measure; `measure` is `Tokens.MeasureProse`/`MeasureNarrow`/`MeasureWide` |
+
+The `Space`, `Align`, `ColumnCount` and `Measure` arguments are **closed types,
+not `Theme.Spacing`**, and that is not stylistic. `Tw.gap spacing` with `spacing`
+a function parameter is an application, and the extractor emits nothing for it:
+a `stack` taking `Theme.Spacing` once rendered `gap-4` for an argument of `S5`,
+because the only `gap-4` in the CSS came from a different literal. A `case` over
+a closed type has one literal per branch, which the extractor reads and
+`Factory.ClassesAreLiteral` accepts (ADR 0024).
+
 ## 4. `src/Update.elm` — dispatch
 
 ```elm

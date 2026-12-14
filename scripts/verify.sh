@@ -870,49 +870,7 @@ note "11. Exactly one stylesheet, and it is the sanctioned one"
 # The allowlisted file is also the *only* place `Tw.raw` may appear (check 11c),
 # so the two escape hatches — raw CSS and a raw class string — are the same file
 # and one review looks at both.
-css_check=$(python3 - <<'CSSPY'
-import os, re
-
-ALLOWED = {"app/style.css"}
-problems = []
-skip_dirs = {"node_modules", "elm-stuff", "dist", ".git", ".elm-pages", "gen",
-             ".elm-tailwind", ".netlify"}
-
-for dirpath, dirnames, filenames in os.walk("."):
-    dirnames[:] = [d for d in dirnames if d not in skip_dirs]
-    for name in filenames:
-        if name.endswith(".css"):
-            rel = os.path.join(dirpath, name)[2:]
-            if rel not in ALLOWED:
-                problems.append(
-                    "hand-written stylesheet " + rel
-                    + " (allowed: " + ", ".join(sorted(ALLOWED)) + ")"
-                )
-
-config = "elm-pages.config.mjs"
-if os.path.exists(config):
-    link = re.compile(r"rel=(?:\"stylesheet\"|'stylesheet')")
-    for number, line in enumerate(open(config), 1):
-        if link.search(line) and not line.strip().startswith("//"):
-            problems.append(
-                config + ":" + str(number) + " injects a stylesheet <link>; import it from index.js so Vite owns it"
-            )
-
-imports = "index.js"
-if os.path.exists(imports):
-    body = open(imports).read()
-    if 'import "./app/style.css"' not in body:
-        problems.append(
-            imports + " does not import ./app/style.css, so the stylesheet would never load"
-        )
-
-if problems:
-    for problem in problems:
-        print("FAIL " + problem)
-    raise SystemExit
-print("OK exactly one stylesheet (app/style.css), imported by index.js, none injected")
-CSSPY
-)
+css_check=$(python3 scripts/check-css.py 2>&1)
 case "$css_check" in
   OK*)  ok "${css_check#OK }" ;;
   FAIL*) bad "${css_check#FAIL }" ;;
@@ -1034,6 +992,53 @@ case "$raw_check" in
   OK*)  ok "${raw_check#OK }" ;;
   FAIL*) bad "${raw_check#FAIL }" ;;
   *)    bad "raw-class check produced no verdict" ;;
+esac
+
+# **The second half of the same check, and it does not subsume the first.**
+#
+# The check above asks *where* `Tw.raw` may appear and *how many*. That is a
+# location-and-count question, and it cannot see the defect this half exists for:
+# the same literal written twice inside the one module that is allowed to write
+# it. In the project this was ported from, a first version exempted the token
+# module on the reasoning that "the literal appearing once there is the
+# definition" — which is true only for a literal that appears once. Six copies of
+# one reset, three of a leading value, and seven more literals twice were hiding
+# behind that exemption, inside the exempted file.
+#
+# The two questions are independent in both directions: a location check passes a
+# module that repeats `max-w-shell` three times; a repetition check passes a page
+# that writes one raw class inline. Repetition is a token that was never named.
+note "11c-ii. No Tw.raw literal is spelled twice, the token module included"
+raw_literals=$(python3 scripts/check-raw-literals.py 2>&1)
+case "$raw_literals" in
+  OK*)  ok "${raw_literals#OK }" ;;
+  FAIL*) bad "${raw_literals#FAIL }" ;;
+  *)    bad "raw-literal check produced no verdict" ;;
+esac
+
+# ------------------------------- 11d. the stylesheet is exactly the safelist
+#
+# Checks 11 and 11b both pass on an over-ship, and that is not hypothetical: the
+# bare `@import "tailwindcss"` this repo fixed shipped **175 KB and 2,058 rules to
+# style 30 classes**, with 11b green throughout. 11 asks whether the right *file*
+# exists; 11b asks whether every class the built HTML renders is defined. Neither
+# can see "and two thousand rules for classes nothing can name".
+#
+# The invariant is set equality, not a size heuristic, because it fails in both
+# directions and names which one broke:
+#   * over-ship  — a rule the safelist lacks: some source is being scanned again.
+#   * under-ship — a safelist class with no rule: the app names it and Tailwind
+#                  refused it. 11b cannot see this; it only knows classes that
+#                  reached *this* build's HTML, so a token on one route or behind
+#                  a `case` the build never renders is invisible to it.
+# The byte ceiling is the blunt guard, set far above today's 8,981 bytes so that
+# ordinary token growth passes and a return of the over-ship cannot.
+note "11d. The stylesheet is exactly the safelist, and stays within budget"
+css_exact=$(python3 scripts/check-css-exact.py 2>&1)
+case "$css_exact" in
+  OK*)  ok "${css_exact#OK }" ;;
+  FAIL*) bad "${css_exact#FAIL }" ;;
+  *)    bad "stylesheet-budget check produced no verdict" ;;
 esac
 
 # ------------------------------------- 12. the add-a-page recipe is still true

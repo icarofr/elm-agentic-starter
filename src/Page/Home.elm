@@ -49,10 +49,11 @@ view : Model -> Html Msg
 view model =
     Tokens.page
         [ Tokens.h1 "Orders"
-        , Tokens.column
+        , Tokens.frame Tokens.MeasureProse <|
             [ case model.home.orders of
                 RemoteData.NotAsked ->
-                    Tokens.button ClickedReloadOrders "Load orders"
+                    Tokens.cluster Tokens.AlignCenter
+                        [ Tokens.button ClickedReloadOrders "Load orders" ]
 
                 RemoteData.Loading ->
                     Tokens.p "Loading…"
@@ -69,7 +70,7 @@ view model =
                         Tokens.p ("No orders match \"" ++ model.home.draft ++ "\"")
 
                     else
-                        Tokens.column (List.map orderRow shown)
+                        Tokens.columns Tokens.TwoColumns (List.map orderRow shown)
             ]
         , Tokens.textInput
             { onChange = UpdatedDraft

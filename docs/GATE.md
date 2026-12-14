@@ -21,9 +21,11 @@ column is the reason to keep it, not decoration.
 | 8 | Every declared API route wrote a real JSON body | `routes = []` next to a `fetch /api/orders`, which made the demo's happy path a 404 |
 | 9 | Every path cited in `docs/GUARANTEES.md` exists | evidence pointing at a file that was renamed or deleted |
 | 10 | `elm-format --validate` and `elm-test` | formatting drift, and a logic regression |
-| 11 | Exactly one `.css` file exists, by literal path (`app/style.css`), imported by `index.js`; no stylesheet `<link>` injected | a second stylesheet is a style channel no rule sees, and a `<link>` is a copy the bundler does not own (ADR 0006) |
+| 11 | Exactly one `.css` file exists, by literal path (`app/style.css`); it declares `@import "tailwindcss" source(none)`, is imported by `index.js`, and no stylesheet `<link>` is injected | a second stylesheet is a style channel no rule sees; a `<link>` is a copy the bundler does not own; and a bare import puts the generated catalog back in the bundle (ADR 0006, ADR 0024) |
 | 11b | Every class in the built HTML has an **exact** rule in the built CSS, parsed by selector and unescaped, plus a surplus ratio | a class rendered and not styled: a `Tw.raw` naming no utility, or Tailwind's filesystem scan compiling the 14,700-line generated catalog into the bundle (175 KB before the fix). A substring check passes a stylesheet with `.border` deleted while `.border-t` remains (ADR 0024) |
 | 11c | `Tw.raw` appears only in `src/Design/Tokens.elm`, at most twice | an unguarded escape hatch is hand-written CSS with extra steps (ADR 0024) |
+| 11c-ii | No `Tw.raw` literal is spelled more than once **anywhere**, the token module included | a literal written twice is a token that was never named. The location half passes a module repeating one literal six times; this half passes a page writing one raw class inline. Neither subsumes the other (ADR 0024) |
+| 11d | The emitted stylesheet is **exactly** the safelist — set equality in both directions — and under a byte ceiling | an over-ship 11b cannot see: 175 KB and 2,058 rules to style 30 classes, with 11b green. Also an under-ship: a `Tw.raw` that names no utility, which 11b misses when the token is on a route the build never renders (ADR 0024) |
 | 12 | `docs/ADDING_A_PAGE.md` matches exports and routes | a recipe that sends an agent confidently down a path that does not compile |
 | 13 | The comment allowlist matches reality, both directions | a listed file with no comments left (the ratchet rotting into a record of work never done) |
 | 14 | Every doc pointer resolves | a renamed file costing an agent a full exploration loop, after which it distrusts the whole doc |
@@ -37,7 +39,7 @@ column is the reason to keep it, not decoration.
 `scripts/self-test.sh` mutates a throwaway copy of the tree once per documented
 evasion and asserts the gate catches each one **for the stated reason**. A check
 that fails for the wrong reason is as bad as one that passes: it teaches you to
-distrust the gate. The table is 44 rows — 37 asserted to be caught, 2
+distrust the gate. The table is 46 rows — 39 asserted to be caught, 2
 asserted to *hold* (a legitimate loosening the guard must not refuse, e.g.
 adopting a rule), 2 asserted to print an invariant, and 3 asserted to turn the
 gate red on a user-visible break — because a harness that can only assert failure cannot tell a

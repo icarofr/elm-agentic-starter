@@ -62,8 +62,49 @@ for required in ("src/Model.elm", "src/Update.elm"):
 
 # --------------------------------------------------- 2. Tokens exports
 tokens_src = read("src/Design/Tokens.elm")
-m = re.search(r"module Design\.Tokens exposing \((.*?)\)", tokens_src, re.S)
-token_exports = set(re.findall(r"[a-zA-Z][\w]*", m.group(1))) if m else set()
+# `exposing ( a, B(..), c )` — a naive `\((.*?)\)` stops at the `)` inside a
+# union constructor list, so `B(..)` truncated the capture to the text before it
+# and every later export vanished. Balancing parentheses is the fix.
+def exposing_list(source):
+    marker = re.search(r"module\s+Design\.Tokens\s+exposing\s*\(", source)
+    if not marker:
+        return None
+    depth = 1
+    start = marker.end()
+    index = start
+    while index < len(source) and depth > 0:
+        if source[index] == "(":
+            depth += 1
+        elif source[index] == ")":
+            depth -= 1
+        index += 1
+    if depth != 0:
+        return None
+    return source[start:index - 1]
+
+exposed = exposing_list(tokens_src)
+# Lower-case names are the exported values. A union type exported as `Space(..)`
+# also exports its constructors, which call sites name as `Tokens.SpaceS3` — so
+# the constructors must count as exported, or a correct doc reads as stale. The
+# constructors are the capitalised alternatives of the `type` declarations in the
+# same file, keyed by the type name in the exposing list.
+exported_types = set(re.findall(r"\b([A-Z][\w]*)\s*\(\s*\.\.\s*\)", exposed or ""))
+constructors = set()
+for type_name in exported_types:
+    match = re.search(
+        r"^type\s+" + re.escape(type_name) + r"\b(.*?)(?=^type\s|\Z)",
+        tokens_src,
+        re.S | re.M,
+    )
+    if match:
+        constructors |= set(re.findall(r"^\s+\|\s*([A-Z][\w]*)", match.group(1), re.M))
+        constructors |= set(re.findall(r"^\s*=\s*([A-Z][\w]*)", match.group(1), re.M))
+
+token_exports = (
+    set(re.findall(r"\b[a-z][\w]*\b", exposed)) | exported_types | constructors
+    if exposed is not None
+    else set()
+)
 
 for used in sorted(set(re.findall(r"\bTokens\.([a-zA-Z][\w]*)", doc))):
     if used not in token_exports:

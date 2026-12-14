@@ -537,9 +537,14 @@ EOF' \
 run_one \
   "stale add-a-page recipe" \
   'python3 - <<'"'"'EOF'"'"'
+import re
 p = "src/Design/Tokens.elm"
 s = open(p).read()
-s = s.replace(", textInput)", ")", 1)
+# Remove the `textInput` export and its definition, whichever line layout
+# elm-format chose. Anchoring on ", textInput)" was format-dependent: elm-format
+# rewrote the exposing list onto one long line and the mutation silently matched
+# nothing, which the harness reported as a DEAD ROW — the correct verdict.
+s = re.sub(r",\s*textInput\b", "", s, count=1)
 open(p, "w").write(s)
 EOF' \
   "Tokens.textInput"
@@ -771,6 +776,26 @@ run_one \
   "a second hand-written stylesheet" \
   'printf "body { color: red; }\n" > app/extra.css' \
   "hand-written stylesheet app/extra.css"
+
+# The 11d pair. Both directions are rows because they fail for different reasons,
+# and a check that only proves one direction is half a check: an over-ship passes
+# "every rendered class is defined" and an under-ship passes "every rule is in the
+# safelist". The over-ship row reuses the bare-import mutation above but asserts a
+# *different* verdict, which is the point — two checks catch the same cause by
+# asking different questions.
+run_one \
+  "the safelist names a class Tailwind refuses, so a token styles nothing" \
+  'mutate "s|Tw.min_h_screen, Tw.bg_simple Theme.canvas|Tw.min_h_screen, Tw.bg_simple Theme.canvas, Tw.raw \"not-a-utility\"|" src/Design/Tokens.elm' \
+  "safelist class(es) produced no rule"
+
+# The repetition half of 11c. This mutation is deliberately inside the *one*
+# file the location check allows `Tw.raw` in: a location-keyed exemption is
+# exactly what hid six copies of a literal in the project this was ported from,
+# so the row proves the exemption does not exist for repetition.
+run_one \
+  "a Tw.raw literal spelled twice inside the token module" \
+  'mutate "s|\\[ Tw.raw \"max-w-shell\"|\\[ Tw.raw \"max-w-shell\"\\n            , Tw.raw \"max-w-shell\"|" src/Design/Tokens.elm' \
+  "Tw.raw literal(s) repeat"
 
 run_one \
   "the stylesheet loaded from a link instead of the bundle" \
