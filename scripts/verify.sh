@@ -1017,14 +1017,15 @@ case "$recipe_check" in
   *)    bad "recipe check produced no verdict" ;;
 esac
 
-# ------------------------- 13-15, 21. the docs do not lie (scripts/doc-integrity.py)
+# ------------------------- 13-15, 21-23. the docs do not lie (scripts/doc-integrity.py)
 # One implementation shared with `npm run check` (ADR 0016). The checks are the
 # comment ratchet (13), doc pointers (14), the glossary (15), the number of
-# adversarial rows GUARANTEES.md claims (21) and control-label coverage (22).
+# adversarial rows GUARANTEES.md claims (21), control-label coverage (22) and the
+# harness's own `sed -i` portability (23).
 # A count in a doc is a claim about another file, so it is derived from that file
 # rather than trusted; a label is a claim about behaviour, so it is derived from
 # the view and required in a rendered-text assertion.
-note "13-15, 21-22. Comments, doc pointers, glossary, row count and labels"
+note "13-15, 21-23. Comments, doc pointers, glossary, row count, labels, portability"
 doc_check=$(python3 scripts/doc-integrity.py 2>&1)
 doc_status=$?
 while IFS= read -r line; do
@@ -1034,11 +1035,13 @@ while IFS= read -r line; do
     "OK 15:"*)  ok "${line#OK 15: }" ;;
     "OK 21:"*)  ok "${line#OK 21: }" ;;
     "OK 22:"*)  ok "${line#OK 22: }" ;;
+    "OK 23:"*)  ok "${line#OK 23: }" ;;
     "FAIL 13:"*) bad "${line#FAIL 13: }" ;;
     "FAIL 14:"*) bad "${line#FAIL 14: }" ;;
     "FAIL 15:"*) bad "${line#FAIL 15: }" ;;
     "FAIL 21:"*) bad "${line#FAIL 21: }" ;;
     "FAIL 22:"*) bad "${line#FAIL 22: }" ;;
+    "FAIL 23:"*) bad "${line#FAIL 23: }" ;;
     "") ;;
     *) bad "$line" ;;
   esac

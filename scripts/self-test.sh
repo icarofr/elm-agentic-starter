@@ -557,7 +557,7 @@ run_one \
 
 run_one \
   "silencing an application directory" \
-  'sed -i "" "s|    \[ \"src/Api\"|    [ \"src/Page\"|" review/src/ReviewConfig.elm' \
+  'mutate "s|    \[ \"src/Api\"|    [ \"src/Page\"|" review/src/ReviewConfig.elm' \
   "inside source directory\|silenc"
 
 run_one \
@@ -598,6 +598,11 @@ run_one \
   "a doc citing an ADR number that was never written" \
   'printf "\nSee ADR 0099 for the reasoning.\n" >> docs/GATE.md' \
   "cites ADR 0099, which does not exist"
+
+run_one \
+  "a harness row written with the non-portable sed spelling" \
+  'printf "%s\n" "run_one x sed -i \"\" \"s|a|b|\" src/x.elm y" >> scripts/self-test.sh' \
+  "calls \`sed -i\`, which no-ops on Linux"
 
 run_one \
   "comment reintroduced in a clean file" \

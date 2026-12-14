@@ -433,6 +433,50 @@ def control_labels():
     return [], f"{len(labels)} control labels each named by a view test"
 
 
+def portable_mutations():
+    """
+    Check 23: `scripts/self-test.sh` never calls `sed -i`.
+
+    The harness documents the rule in a fourteen-line comment — BSD and GNU
+    disagree on `sed -i`, so a row written on a Mac no-ops on Linux — and then a
+    row broke it anyway. Measured on CI: "silencing an application directory" was
+    the only failure in 52 rows, and it failed as `DEAD ROW: the mutation changed
+    no file`, which is the harness correctly refusing to award a green to a test
+    that ran nothing. Locally the same row passed, because the mutation happened.
+
+    A documented hazard with no check is a hazard waiting for the next edit. This
+    derives the claim: the only sanctioned way to edit a copy is `mutate`, which
+    writes through a temp file on both platforms.
+    """
+    root = Path(__file__).resolve().parent.parent
+    script = (root / "scripts/self-test.sh").read_text()
+
+    problems = []
+    for number, line in enumerate(script.splitlines(), 1):
+        # The row that proves this check works writes the forbidden spelling on
+        # purpose, inside a quoted mutation, so the string appears in this file.
+        # Exempt only that construction: a line whose `sed -i` sits inside a
+        # `printf` payload being appended to a *copy*, never executed here.
+        if "printf" in line and "sed -i" in line:
+            continue
+        if line.lstrip().startswith("#"):
+            continue
+        # The third argument of a row is the message the gate must print, in
+        # double quotes; the mutation itself is the second, in single quotes. So
+        # a `sed -i` in a double-quoted argument is prose about the check, not a
+        # call to sed. This is a claim about the harness's shape, and the shape is
+        # enforced by `run_one` taking exactly three positional arguments.
+        if re.match(r'\s+"', line):
+            continue
+        if "sed -i" in line:
+            problems.append(
+                f"self-test.sh:{number} calls `sed -i`, which no-ops on Linux; "
+                f"use `mutate` instead"
+            )
+
+    return problems, "every harness mutation is portable"
+
+
 def main(argv):
     only = None
     for arg in argv:
@@ -445,6 +489,7 @@ def main(argv):
         ("15", glossary),
         ("21", harness_rows),
         ("22", control_labels),
+        ("23", portable_mutations),
     ]
     failed = 0
 

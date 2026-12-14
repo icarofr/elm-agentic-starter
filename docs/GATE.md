@@ -32,13 +32,14 @@ column is the reason to keep it, not decoration.
 | 16 | No lint violation grows, keyed on `<file> <rule>` | a new violation paid for by deleting one elsewhere, and a rule turned on and then quietly regressing (ADR 0015) |
 | 17 | ADR numbers are unique, gapless, each with exactly one index row; an edit that removes lines must carry a `Rewritten on YYYY-MM-DD, because …` header | two branches claiming the same number, a renumbered ADR losing a record, and history silently rewritten. The header is what distinguishes a declared correction from an erased one |
 | 18 | Every `ignoredDirectories` entry has a reason in `docs/lint-opt-outs.md`, and vice versa | a silent exemption, and a stated reason whose exemption was removed |
+| 23 | No row in `scripts/self-test.sh` calls `sed -i` | BSD and GNU `sed` disagree, so a row written on a Mac no-ops on Linux and reports a verdict it never earned. Measured on CI: one row in 52 failed as `DEAD ROW`, and it was the only one `sed -i` touched (ADR 0022) |
 
 ## The gate tests itself
 
 `scripts/self-test.sh` mutates a throwaway copy of the tree once per documented
 evasion and asserts the gate catches each one **for the stated reason**. A check
 that fails for the wrong reason is as bad as one that passes: it teaches you to
-distrust the gate. The table is 52 rows — 42 asserted to be caught, 2
+distrust the gate. The table is 53 rows — 43 asserted to be caught, 2
 asserted to *hold* (a legitimate loosening the guard must not refuse, e.g.
 adopting a rule), 2 asserted to print an invariant, 3 asserted to turn the
 gate red on a user-visible break, and 3 asserted to leave a correct tree green —
