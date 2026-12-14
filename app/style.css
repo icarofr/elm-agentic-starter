@@ -8,8 +8,9 @@
  * with one Elm definition per utility the package knows — about 14,700 lines —
  * so a default scan compiles every one of them into the bundle.
  *
- * Measured on this repo before the fix: **175 KB, 2,058 rules, for the 30
- * classes the app actually renders.** After: 30-odd rules. The stylesheet was
+ * Measured on this repo before the fix: **175 KB and 2,058 rules to style the
+ * 30 classes the app rendered at that moment.** After: 8.9 KB and 132 rule
+ * blocks, for the 55 classes it renders now (2.6 KB gzipped). The stylesheet was
  * shipping an entire utility library to style a starter with three pages.
  *
  * `source(none)` turns detection off so the *only* input is the safelist, which

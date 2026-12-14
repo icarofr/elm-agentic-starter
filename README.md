@@ -121,7 +121,9 @@ place a stylesheet `<link>` could come from; check 11 rejects injecting one.
 **`@import "tailwindcss" source(none);` is load-bearing.** Without `source(none)`,
 Tailwind's filesystem scan reads the 14,700-line generated `Tailwind.elm` catalog
 and compiles every class it mentions. Measured: **175 KB and 2,058 rules to style
-30 classes**, with "every rendered class is defined" green throughout.
+the 30 classes the app rendered then**, with "every rendered class is defined"
+green throughout. After: **8.9 KB and 132 rule blocks** for the 55 classes it
+renders now, 2.6 KB gzipped.
 
 ### Layout primitives
 
