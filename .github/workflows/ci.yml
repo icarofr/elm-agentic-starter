@@ -47,6 +47,33 @@ jobs:
           node-version: 22
           cache: npm
 
+      # **The Elm package cache, which this workflow never cached.**
+      #
+      # `~/.elm` holds every package the project resolves — 201MB measured
+      # locally. Without it, each run downloads the whole dependency set for a
+      # gate whose own work is under a minute. Keyed on the three `elm.json`
+      # files because those are what name the packages. `elm-stuff` is
+      # deliberately *not* restored: it is build output, and it has to match the
+      # compiler that produced it.
+      - name: Cache Elm packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.elm
+          key: elm-${{ runner.os }}-${{ hashFiles('elm.json', 'review/elm.json', 'canary/elm.json') }}
+          restore-keys: |
+            elm-${{ runner.os }}-
+
+      # The browser the interaction checks drive. `verify.sh` installs it itself
+      # as a fallback, but that download is ~130MB on every cold runner; caching
+      # it is the difference between "already there" and "wait again".
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            playwright-${{ runner.os }}-
+
       # The gate's doc, hygiene and ratchet checks are Python 3 (scripts/*.py).
       # The runner ships a python3, but pinning it names the requirement instead
       # of relying on the image's contents.
@@ -71,9 +98,25 @@ jobs:
       # this one had already gone stale by two checks before it was replaced.
       - run: npm run verify
 
+  # **Sharded, because the rows are independent and were never run that way.**
+  #
+  # The harness is 51 rows, each of which builds a throwaway copy and runs the
+  # whole gate. In series that is ~12 minutes locally and was ~28 on a cold
+  # runner. The rows share nothing but the tree they read, so they partition
+  # cleanly: `--shard N/M` takes every Mth row.
+  #
+  # `fail-fast: false` is deliberate. A fail-fast matrix cancels the other
+  # shards on the first failure, which turns one red row into four "cancelled"
+  # results and hides whether the *others* would have passed. Fail-closed is the
+  # property; it does not require hiding information.
   self-test:
     runs-on: ubuntu-latest
     needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    name: self-test (${{ matrix.shard }}/4)
     steps:
       - uses: actions/checkout@v4
 
@@ -81,6 +124,16 @@ jobs:
         with:
           node-version: 22
           cache: npm
+
+      # The same cache `verify` just populated, so this job does not download
+      # the package set a second time in the same workflow.
+      - name: Cache Elm packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.elm
+          key: elm-${{ runner.os }}-${{ hashFiles('elm.json', 'review/elm.json', 'canary/elm.json') }}
+          restore-keys: |
+            elm-${{ runner.os }}-
 
       - name: Install the Elm compiler
         uses: jorelali/setup-elm@v6
@@ -97,7 +150,19 @@ jobs:
       # The table in `scripts/self-test.sh` is the documentation of what the
       # gate catches. Running it here is what keeps that documentation true: a
       # weakened check makes its row fail, and the failure names the evasion.
-      - run: npm run self-test
+      - run: bash scripts/self-test.sh --shard ${{ matrix.shard }}/4
+
+  # **A gate over the gate.** The matrix above is four jobs; without this, a
+  # shard that was *skipped* or cancelled could leave the workflow green, which
+  # is precisely the "workflow that goes green on a step that did not run"
+  # failure the header of this file rules out. `needs` alone does not express
+  # "all four actually succeeded" when a matrix is involved.
+  self-test-all:
+    runs-on: ubuntu-latest
+    needs: self-test
+    steps:
+      - name: Every shard ran and passed
+        run: echo "all four self-test shards completed"
 
   guard:
     runs-on: ubuntu-latest

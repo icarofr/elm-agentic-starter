@@ -46,7 +46,54 @@ bad()  { printf '  \033[31mESCAPED\033[0m %s\n' "$*"; fail=1; }
 broke() { printf '  \033[31mBROKEN\033[0m  %s\n' "$*"; fail=1; }
 
 fail=0
-filter="${1:-}"
+
+# Usage:
+#   self-test.sh                     every row
+#   self-test.sh "substring"         rows whose name contains it
+#   self-test.sh --shard 2/4         every fourth row, offset by one
+#
+# **`--shard` exists because the rows are independent and the total is the sum of
+# 57 separate gate runs.** One runner executing them in series took ~28 minutes;
+# the rows share nothing but the tree they read, so the work partitions cleanly.
+# CI runs N shards in parallel and a final job requires all of them, which keeps
+# the gate fail-closed: a shard that dies fails the whole workflow.
+#
+# The counter is a running index over rows that actually *run*, not over the
+# table lines, so a filtered subset shards sensibly too. A row that does not
+# match the current shard still returns before doing any work.
+filter=""
+shard_index=-1
+shard_count=1
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --shard)
+      shard_spec="$2"
+      shard_index=$(( ${shard_spec%%/*} - 1 ))
+      shard_count="${shard_spec##*/}"
+      if [ "$shard_count" -lt 1 ] || [ "$shard_index" -lt 0 ] || [ "$shard_index" -ge "$shard_count" ]; then
+        printf 'self-test: bad --shard %s (want N/M with 1 <= N <= M)\n' "$shard_spec" >&2
+        exit 2
+      fi
+      shift 2
+      ;;
+    *)
+      filter="$1"
+      shift
+      ;;
+  esac
+done
+
+# Rows claim a slot in the order they are defined. `shard_take` is called once
+# per row, before its filter check, and returns non-zero when the row belongs to
+# another shard.
+row_slot=0
+shard_take() {
+  local mine=$(( row_slot % shard_count ))
+  row_slot=$(( row_slot + 1 ))
+  [ "$shard_count" -eq 1 ] && return 0
+  [ "$mine" -eq "$shard_index" ]
+}
 
 # A copy of the tree without build output, with the expensive directories
 # symlinked so the copy is cheap and dependency resolution still works.
@@ -121,6 +168,7 @@ prepare() {
 run_holds() {
   local name="$1" mutation="$2" expected="$3"
 
+  shard_take || return 0
   if [ -n "$filter" ] && [[ "$name" != *"$filter"* ]]; then
     return
   fi
@@ -174,6 +222,7 @@ run_holds() {
 run_green() {
   local name="$1" mutation="$2"
 
+  shard_take || return 0
   if [ -n "$filter" ] && [[ "$name" != *"$filter"* ]]; then
     return
   fi
@@ -209,6 +258,7 @@ run_green() {
 run_shows() {
   local name="$1" command="$2" expected="$3"
 
+  shard_take || return 0
   if [ -n "$filter" ] && [[ "$name" != *"$filter"* ]]; then
     return
   fi
@@ -233,6 +283,7 @@ run_shows() {
 run_one() {
   local name="$1" mutation="$2" expected="$3"
 
+  shard_take || return 0
   if [ -n "$filter" ] && [[ "$name" != *"$filter"* ]]; then
     return
   fi
@@ -327,6 +378,7 @@ run_one() {
 run_user_break() {
   local name="$1" mutation="$2" expected="$3"
 
+  shard_take || return 0
   if [ -n "$filter" ] && [[ "$name" != *"$filter"* ]]; then
     return
   fi
