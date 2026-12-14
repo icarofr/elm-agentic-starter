@@ -92,7 +92,20 @@ prepare() {
   fi
   if [ -d "$ROOT/review/elm-stuff" ]; then
     mkdir -p "$dir/review"
-    ln -s "$ROOT/review/elm-stuff" "$dir/review/elm-stuff"
+    # **Copy, do not symlink.** It was a symlink, and it made check 4 lie.
+    #
+    # `elm-review` caches its *compiled config* in `review/elm-stuff`. Check 4
+    # copies `review/`, deletes one rule from the copy's `ReviewConfig.elm`, and
+    # asks what still fires — and when `elm-stuff` was a symlink back to the
+    # original tree, the cache answered for the config the copy no longer had.
+    # The rule "still fired" after being removed, so every row reported that the
+    # removal did nothing.
+    #
+    # This was always wrong; the serial version happened to hide it, because each
+    # removal rebuilt the shared cache in a different order. Parallel runs made
+    # it visible on every copy. The cost is ~30MB per copy, which is not the
+    # reason the harness was slow and is the reason it was wrong.
+    cp -R "$ROOT/review/elm-stuff" "$dir/review/elm-stuff"
   fi
 }
 

@@ -245,19 +245,33 @@ esac
 
 # Registration is proven by asking elm-review, which reads the *compiled* config.
 # Grepping the manifest would match the manifest itself.
-for id in $required; do
-  filter_out=$(
-    cd "$ROOT"
-    "${REVIEW[@]}" --config review --rules "$id" 2>&1
-  )
-  if echo "$filter_out" | grep -q "UNKNOWN FILTERED RULE"; then
-    bad "manifest lists $id but it is NOT registered in ReviewConfig.config"
-  elif echo "$filter_out" | grep -q "CONFIGURATION COMPILATION ERROR"; then
-    bad "review config failed to compile while checking $id"
-  else
-    ok "$id is registered"
-  fi
-done
+#
+# **One invocation, not one per rule.** This loop used to spawn `elm-review`
+# once per registered rule — 12 processes, 4.3s of a 19s gate, almost all of it
+# starting Elm and compiling the review config to answer a question that does not
+# depend on the answer. `--rules` accepts a comma-separated list, and an unknown
+# name is reported *by name* even in a batch:
+#
+#   - Factory.DoesNotExist. Did you mean: ...
+#
+# So the precision this check exists for survives, at a twelfth of the cost.
+# Measured: 12 spawns 4.3s, one spawn 0.36s.
+rule_list=$(printf '%s\n' $required | paste -sd, -)
+filter_out=$(
+  cd "$ROOT"
+  "${REVIEW[@]}" --config review --rules "$rule_list" 2>&1
+)
+if echo "$filter_out" | grep -q "UNKNOWN FILTERED RULE"; then
+  # Name every missing rule, so a red gate prints the fix rather than the hint
+  # to go and find it.
+  echo "$filter_out" | grep -E "^  - Factory\." | sed 's/^  - /    /' | while IFS= read -r line; do
+    bad "manifest lists a rule that is NOT registered in ReviewConfig.config:$line"
+  done
+elif echo "$filter_out" | grep -q "CONFIGURATION COMPILATION ERROR"; then
+  bad "review config failed to compile"
+else
+  ok "$(echo "$required" | wc -l | tr -d ' ') rules are registered"
+fi
 
 # ----------------------------------------------------- 3. canaries fire
 note "3. Every canary fires its own rule, and none false-positives"
@@ -330,6 +344,28 @@ note "4. Removing any registered rule breaks the build, for its own reason"
 # Assert the failure names the rule's own violation. A check that only asks
 # "did review fail?" passes on unrelated noise — the previous version removed
 # NoChildMessage and succeeded because NoUnused.* was failing instead.
+# One removal check per registered rule, taking that rule's FIRST canary.
+#
+# **The removals are independent and were run in series.** Each one copies the
+# review config, deletes a single rule, and asks `elm-review` what still fires in
+# the canary. No run reads another's output or writes shared state — the only
+# shared thing was the patience of whoever waited for 12 sequential spawns.
+#
+# Measured on 10 cores: 12 in series 5.5s, 12 in parallel 1.35s. The cap keeps a
+# 2-core runner from oversubscribing into something slower than the series it
+# replaced, and results are collected per rule so a failure still names exactly
+# which rule removal did nothing.
+removal_plan=$(
+  python3 - "$ROOT/review/rule-registry.json" <<'PY2'
+import json, sys
+for r in json.load(open(sys.argv[1]))["rules"]:
+    print(f"{r['module']}|{r['canaries'][0]}|{r['id']}")
+PY2
+)
+
+removal_results="$ROOT/.verify-removal"
+mkdir -p "$removal_results"
+
 check_removal() {
   local rule_module="$1" violation_file="$2" violation_rule="$3"
   local tmp
@@ -345,13 +381,40 @@ src = src.replace(f"import {module}\n", "")
 open(path, "w").write(src)
 PY2
 
+  # **The copy of `canary/` must exclude `elm-stuff`, or the removal is invisible.**
+  #
+  # `elm-review` memoises two things there, and both are keyed to a config this
+  # check has just changed:
+  #
+  #   * `.../elm-review/cli/*/result-cache/<hash>/<Rule>-<n>.json` — per-rule
+  #     findings. Remove a rule from the config and it returns the cached
+  #     findings for a rule that no longer exists: the rule "still fired after
+  #     being removed", so this check reported that every removal did nothing.
+  #   * `.../build-project/review-project/elm-stuff/ReviewConfig.elmo` — the
+  #     *compiled* config, which is the one the run actually uses.
+  #
+  # Measured on `Factory.NoComment`: with the cache, 4 findings for a rule that
+  # had been deleted; with `canary/elm-stuff` excluded, 0. Every rule showed the
+  # same shape, which is why this looked like "the removal did nothing" rather
+  # than "the cache answered".
+  #
+  # Sharing the cache is not an option: parallel workers would race it, and the
+  # verdict has to belong to the run that asked for it. Rebuilding it per worker
+  # is the cost of the check meaning what it says.
+  local sandbox
+  sandbox="$(mktemp -d)"
+  rsync -a --exclude 'elm-stuff' "$ROOT/canary"/ "$sandbox/canary"/
+
   local out
   out="$(
-    cd "$ROOT/canary" 2>/dev/null && "${REVIEW[@]}" --config "$tmp/review" --report json 2>/dev/null
+    cd "$sandbox/canary" 2>/dev/null && "${REVIEW[@]}" --config "$tmp/review" --report json 2>/dev/null
   )"
-  local found
-  found=$(
-    printf '%s' "$out" | python3 -c "
+  rm -rf "$sandbox"
+  rm -rf "$tmp"
+
+  # Write the verdict to a per-rule file: the parallel workers cannot share
+  # variables, and a shared `fail` set inside a subshell would be lost.
+  printf '%s' "$out" | python3 -c "
 import json,sys
 try: r=json.load(sys.stdin)
 except Exception: print('PARSE'); raise SystemExit
@@ -361,31 +424,40 @@ for e in r.get('errors',[]):
             if err['rule']=='$violation_rule':
                 print('HIT'); raise SystemExit
 print('MISS')
-"
-  )
-  rm -rf "$tmp"
-
-  if [ "$found" = "HIT" ]; then
-    bad "$violation_rule still fired after removing $rule_module — the rule removal did nothing"
-  elif [ "$found" = "MISS" ]; then
-    ok "removing $rule_module silences $violation_rule on $violation_file"
-  else
-    bad "could not evaluate removal of $rule_module ($found)"
-  fi
+" > "$removal_results/$violation_rule"
 }
+export -f check_removal 2>/dev/null || true
 
-# One removal check per registered rule, taking that rule's FIRST canary.
-removal_plan=$(
-  python3 - "$ROOT/review/rule-registry.json" <<'PY2'
-import json, sys
-for r in json.load(open(sys.argv[1]))["rules"]:
-    print(f"{r['module']}|{r['canaries'][0]}|{r['id']}")
-PY2
-)
+jobs_cap=$(( $(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4) ))
+[ "$jobs_cap" -gt 8 ] && jobs_cap=8
+
+# **A herestring, not a pipe.**
+#
+# `printf ... | while ...` runs the loop in a *subshell*, so the background jobs
+# it starts belong to that subshell. The `wait` below then sees no jobs of its
+# own, returns immediately, and the collection loop races the workers — the
+# first version of this printed "could not evaluate removal (no result)" for
+# whatever four rules were still running. A herestring keeps the loop in this
+# shell, so `wait` waits for what it started.
 while IFS='|' read -r module canary file_id; do
   [ -z "$module" ] && continue
-  check_removal "$module" "$canary" "$file_id"
+  while [ "$(jobs -rp | wc -l)" -ge "$jobs_cap" ]; do
+    wait -n 2>/dev/null || sleep 0.05
+  done
+  ( check_removal "$module" "$canary" "$file_id" ) &
 done <<< "$removal_plan"
+wait
+
+while IFS='|' read -r module canary file_id; do
+  [ -z "$module" ] && continue
+  found=$(cat "$removal_results/$file_id" 2>/dev/null)
+  case "$found" in
+    HIT)  bad "$file_id still fired after removing $module — the rule removal did nothing" ;;
+    MISS) ok "removing $module silences $file_id on $canary" ;;
+    *)    bad "could not evaluate removal of $module (${found:-no result})" ;;
+  esac
+done <<< "$removal_plan"
+rm -rf "$removal_results"
 
 # --------------------------------------------------------------- 5. declared UI
 note "5. Declared UI, and no ignored application directory"
