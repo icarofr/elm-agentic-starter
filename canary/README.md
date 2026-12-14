@@ -2,7 +2,7 @@
 
 **Do not fix these files.** They are deliberately wrong.
 
-`scripts/verify.sh` runs `elm-review` here and fails unless:
+`scripts/verify.janet` runs `elm-review` here and fails unless:
 
 1. every rule in `review/src/ReviewConfig.elm`'s `requiredRuleIds` reports at
    least one error on its own file under `src/Violations/`, and

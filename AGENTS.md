@@ -9,7 +9,7 @@ from the doc, and the copy is the one an agent finds first.
 **A failing gate means the code is wrong, not the gate.** `npm run verify` is the
 only command that answers "is this right?", and `docs/GATE.md` explains what each
 check prevents. Weakening a check to get a build green is the failure this repo
-exists to prevent; `scripts/lint-config-guard.sh` makes it a reviewed act
+exists to prevent; `scripts/lint-config-guard.janet` makes it a reviewed act
 requiring a `Lint-approved-by:` trailer.
 
 ## Where to look

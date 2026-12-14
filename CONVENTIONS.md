@@ -398,12 +398,12 @@ matching code" as Box 1.
 
 ## G. The gate verifies itself
 
-### G1 — `scripts/verify.sh` · **Box 2**
+### G1 — `scripts/verify.janet` · **Box 2**
 
 Nineteen checks, numbered 0–18. `docs/GATE.md` is the authoritative list, one row
 per check with the failure it prevents. **This section deliberately does not
 reproduce it**: a second copy is a cache, and the copies that existed had both
-rotted — this one claimed "Fifteen", and `verify.sh`'s own header claimed "Ten"
+rotted — this one claimed "Fifteen", and `verify.janet`'s own header claimed "Ten"
 while listing twelve and running nineteen. What belongs here is the small set
 whose *absence* was an architecture bug rather than a doc or hygiene bug — those
 are kept because the reasoning belongs with the rule set. Each of these has failed

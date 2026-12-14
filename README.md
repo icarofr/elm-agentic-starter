@@ -85,8 +85,8 @@ tests/                   62 tests: domain, update, view, contract, sequence, and
                          a test dependency so a new flow is cheap to prove.
 
 canary/                  deliberately-bad files; the gate requires them to fail
-scripts/                 verify.sh (the gate), check.sh (the change-scoped half),
-                         self-test.sh (51 rows), and the checks it calls:
+scripts/                 verify.janet (the gate), check.janet (the change-scoped
+                         half), self-test.janet (53 rows), and the checks it calls:
                          lint-ratchet, doc-integrity, adr-hygiene, lint-opt-outs,
                          budget, check-recipe, check-css, check-css-exact,
                          check-classes-rendered, strip-comments, install-hooks,

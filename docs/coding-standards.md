@@ -3,7 +3,7 @@
 The judgement calls no check makes. `CONVENTIONS.md` says what the boxes are;
 this says how to write code so the boxes stay true and a reader can follow you.
 
-Read this before writing code. Nothing here is enforced by `scripts/verify.sh`,
+Read this before writing code. Nothing here is enforced by `scripts/verify.janet`,
 which is exactly why it is written down: a check that could enforce it would
 already be in the gate.
 
@@ -133,7 +133,7 @@ it. If you need to remember why something is not done, record it in an ADR.
 
 ## 11. A doc pointer is a promise
 
-When a doc names `scripts/verify.sh`, the file must exist and the check must be
+When a doc names `scripts/verify.janet`, the file must exist and the check must be
 there. Checks 13–15 fail on a broken pointer because a renamed file costs an agent
 a full exploration loop, after which it distrusts the whole document. If you move
 a file, move the pointer in the same change.

@@ -2,7 +2,7 @@ module Violations.RawEscape exposing (aliased, smuggled, unqualified)
 
 {-| The three spellings of one repeated literal.
 
-`scripts/check-raw-literals.py` matched the text `Tw.raw "…"`. Only `smuggled`
+the old `check-raw-literals` matcher matched the text `Tw.raw "…"`. Only `smuggled`
 below is that spelling; `unqualified` reaches the same function through
 `import … exposing (raw)` and `aliased` through a second module alias. A regular
 expression sees neither, so before `Factory.NoRawLiteralEscape` existed all three

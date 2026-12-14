@@ -8,7 +8,7 @@ agent spends tokens before it can act, not what it produced.
 - **25,046 shell commands across ten sessions; 20,805 (83%) were navigation** —
   `cat`, `head`, `rg`, `find`, `ls`. The work is overwhelmingly *finding* rather
   than *changing*.
-- **The same large files are re-read inside a single session**: `scripts/verify.sh`
+- **The same large files are re-read inside a single session**: `scripts/verify.janet`
   15 times, `README.md` 9 times, `docs/GUARANTEES.md` 5 times. Each read is a full
   file, because there was no smaller view of it.
 - **Zero of the failed commands were about the repo's architecture.** The
@@ -23,7 +23,7 @@ three large docs that restate each other, and terse pointers.
 
 ## What changed, in order of severity
 
-1. **`scripts/verify.sh` is 900+ lines and has no smaller view.** Agents read it
+1. **`scripts/verify.janet` is 900+ lines and has no smaller view.** Agents read it
    whole to answer "what does check 5 do?". Fixed with `docs/GATE.md`: one row per
    check and the failure it prevents. The script keeps the implementation; the doc
    carries the map. Check 14 now fails if a doc pointer breaks, so the map cannot

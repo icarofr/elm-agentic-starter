@@ -1,7 +1,7 @@
 # Lint opt-outs
 
 Every place this repo silences a rule, and why. Nothing is silenced silently:
-`scripts/lint-opt-outs.py` reads `review/src/ReviewConfig.elm` and fails when a
+`scripts/lint-opt-outs.janet` reads `review/src/ReviewConfig.elm` and fails when a
 directory is ignored without a row here, or a row here names a directory the
 config does not ignore.
 

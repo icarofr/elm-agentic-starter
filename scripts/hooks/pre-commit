@@ -1,24 +1,37 @@
-#!/bin/sh
+#!/usr/bin/env janet
 # pre-commit: run the change-scoped check (ADR 0018).
 #
-# Plain POSIX sh with no dependencies, so the hook exists on a fresh clone with
-# nothing installed. It calls `scripts/check.sh`, which fails closed.
+# A Janet script like everything else in `scripts/`, calling
+# `scripts/check.janet`, which fails closed.
 #
 # `git commit --no-verify` is the deliberate escape hatch. It stays visible and
 # documented rather than having people delete this file.
-set -u
 
-repo=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
-cd "$repo" || exit 0
+(defn run-git [argv]
+  (def handle (os/spawn argv :p {:out :pipe :err :pipe}))
+  (def out (:read (get handle :out) :all))
+  (def code (:wait handle))
+  [code (or out "")])
 
-printf '\033[2m  pre-commit: change-scoped check\033[0m\n'
+(def [code top] (run-git ["git" "rev-parse" "--show-toplevel"]))
+(when (not= code 0) (os/exit 0))
+(def repo (string/trim top))
+(os/cd repo)
 
-if ! out=$(bash scripts/check.sh 2>&1); then
-  printf '%s\n' "$out"
-  printf '\n'
-  printf '\033[31m  commit blocked.\033[0m\n'
-  printf '  Fix what failed above. To skip deliberately: git commit --no-verify\n'
-  exit 1
-fi
+(prin "\e[2m  pre-commit: change-scoped check\e[0m\n")
+(flush)
 
-printf '%s\n' "$out" | tail -1
+(def handle (os/spawn ["janet" "scripts/check.janet"] :p {:out :pipe :err :pipe}))
+(def out (:read (get handle :out) :all))
+(def err (:read (get handle :err) :all))
+(def status (:wait handle))
+(def text (string (or out "") (or err "")))
+
+(if (not= status 0)
+  (do
+    (print text)
+    (print "")
+    (print "\e[31m  commit blocked.\e[0m")
+    (print "  Fix what failed above. To skip deliberately: git commit --no-verify")
+    (os/exit 1))
+  (print (last (string/split "\n" text))))

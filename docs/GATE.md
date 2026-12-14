@@ -1,6 +1,6 @@
 # The gate
 
-`npm run verify` runs `scripts/verify.sh`, which runs every check below. It is
+`npm run verify` runs `scripts/verify.janet`, which runs every check below. It is
 the only command that answers "is this right?". `npm run build` is **not** the
 gate: elm-pages runs its own bundled review config and exits zero while printing
 findings.
@@ -32,11 +32,11 @@ column is the reason to keep it, not decoration.
 | 16 | No lint violation grows, keyed on `<file> <rule>` | a new violation paid for by deleting one elsewhere, and a rule turned on and then quietly regressing (ADR 0015) |
 | 17 | ADR numbers are unique, gapless, each with exactly one index row; an edit that removes lines must carry a `Rewritten on YYYY-MM-DD, because …` header | two branches claiming the same number, a renumbered ADR losing a record, and history silently rewritten. The header is what distinguishes a declared correction from an erased one |
 | 18 | Every `ignoredDirectories` entry has a reason in `docs/lint-opt-outs.md`, and vice versa | a silent exemption, and a stated reason whose exemption was removed |
-| 23 | No row in `scripts/self-test.sh` calls `sed -i` | BSD and GNU `sed` disagree, so a row written on a Mac no-ops on Linux and reports a verdict it never earned. Measured on CI: one row in 52 failed as `DEAD ROW`, and it was the only one `sed -i` touched (ADR 0022) |
+| 23 | No row in `scripts/self-test.janet` calls `sed -i` | BSD and GNU `sed` disagree, so a row written on a Mac no-ops on Linux and reports a verdict it never earned. Measured on CI: one row in 52 failed as `DEAD ROW`, and it was the only one `sed -i` touched (ADR 0022) |
 
 ## The gate tests itself
 
-`scripts/self-test.sh` mutates a throwaway copy of the tree once per documented
+`scripts/self-test.janet` mutates a throwaway copy of the tree once per documented
 evasion and asserts the gate catches each one **for the stated reason**. A check
 that fails for the wrong reason is as bad as one that passes: it teaches you to
 distrust the gate. The table is 53 rows — 43 asserted to be caught, 2
@@ -47,7 +47,7 @@ because a harness that can only assert failure cannot tell a working guard from
 one that refuses everything, and one that only asserts failure cannot tell a
 correct rule from one that also fires on correct code.
 
-`scripts/lint-config-guard.sh` compares the guard surface (rules, canaries,
+`scripts/lint-config-guard.janet` compares the guard surface (rules, canaries,
 dependency triage, `generatedOutput`) against the merge base. Loosening it fails
 unless a commit in the range carries:
 

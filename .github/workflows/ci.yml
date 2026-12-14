@@ -63,7 +63,7 @@ jobs:
           restore-keys: |
             elm-${{ runner.os }}-
 
-      # The browser the interaction checks drive. `verify.sh` installs it itself
+      # The browser the interaction checks drive. `verify.janet` installs it itself
       # as a fallback, but that download is ~130MB on every cold runner; caching
       # it is the difference between "already there" and "wait again".
       - name: Cache Playwright browsers
@@ -74,12 +74,16 @@ jobs:
           restore-keys: |
             playwright-${{ runner.os }}-
 
-      # The gate's doc, hygiene and ratchet checks are Python 3 (scripts/*.py).
-      # The runner ships a python3, but pinning it names the requirement instead
-      # of relying on the image's contents.
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
+      # **Every gate script is Janet (`scripts/*.janet`).** The runner does not
+      # ship a Janet, so install the same version the repo is developed against
+      # and put it on PATH. No Python and no shell gate scripts remain.
+      - name: Install Janet
+        run: |
+          curl -sL -o janet.tar.gz https://github.com/janet-lang/janet/releases/download/v1.43.1/janet-v1.43.1-linux-x64.tar.gz
+          tar xzf janet.tar.gz
+          sudo cp janet-v1.43.1-linux/bin/janet /usr/local/bin/janet
+          sudo chmod +x /usr/local/bin/janet
+          janet -v
 
       # `elm-pages` 3.6 shells out to the Elm compiler directly; `setup-node`
       # does not provide it, and `npx elm` would download a *different* version
@@ -115,8 +119,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
-    name: self-test (${{ matrix.shard }}/4)
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    name: self-test (${{ matrix.shard }}/8)
     steps:
       - uses: actions/checkout@v4
 
@@ -124,6 +128,14 @@ jobs:
         with:
           node-version: 22
           cache: npm
+
+      - name: Install Janet
+        run: |
+          curl -sL -o janet.tar.gz https://github.com/janet-lang/janet/releases/download/v1.43.1/janet-v1.43.1-linux-x64.tar.gz
+          tar xzf janet.tar.gz
+          sudo cp janet-v1.43.1-linux/bin/janet /usr/local/bin/janet
+          sudo chmod +x /usr/local/bin/janet
+          janet -v
 
       # The same cache `verify` just populated, so this job does not download
       # the package set a second time in the same workflow.
@@ -147,10 +159,10 @@ jobs:
       - name: Ensure rsync
         run: command -v rsync
 
-      # The table in `scripts/self-test.sh` is the documentation of what the
+      # The table in `scripts/self-test.janet` is the documentation of what the
       # gate catches. Running it here is what keeps that documentation true: a
       # weakened check makes its row fail, and the failure names the evasion.
-      - run: bash scripts/self-test.sh --shard ${{ matrix.shard }}/4
+      - run: janet scripts/self-test.janet --shard ${{ matrix.shard }}/8
 
   # **A gate over the gate.** The matrix above is four jobs; without this, a
   # shard that was *skipped* or cancelled could leave the workflow green, which
@@ -162,7 +174,7 @@ jobs:
     needs: self-test
     steps:
       - name: Every shard ran and passed
-        run: echo "all four self-test shards completed"
+        run: echo "all eight self-test shards completed"
 
   guard:
     runs-on: ubuntu-latest
@@ -175,10 +187,18 @@ jobs:
           # because it cannot see it", and a guard that skips looks healthy.
           fetch-depth: 0
 
+      - name: Install Janet
+        run: |
+          curl -sL -o janet.tar.gz https://github.com/janet-lang/janet/releases/download/v1.43.1/janet-v1.43.1-linux-x64.tar.gz
+          tar xzf janet.tar.gz
+          sudo cp janet-v1.43.1-linux/bin/janet /usr/local/bin/janet
+          sudo chmod +x /usr/local/bin/janet
+          janet -v
+
       - name: Did this change weaken the guard?
         env:
           # Explicit base for the diff. `github.base_ref` is only set on PRs; on a
           # push to main the previous commit is the right comparison, because
           # main is the branch that must never loosen.
           LINT_GUARD_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || 'HEAD~1' }}
-        run: bash scripts/lint-config-guard.sh
+        run: janet scripts/lint-config-guard.janet

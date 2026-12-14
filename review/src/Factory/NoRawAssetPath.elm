@@ -116,7 +116,7 @@ error attrName value range =
     Rule.error
         { message = "Raw asset path `" ++ value ++ "` passed to `" ++ attrName ++ "`."
         , details =
-            [ "scripts/verify.sh check 6 only sees asset references spelled as `UrlPath.join`."
+            [ "scripts/verify.janet check 6 only sees asset references spelled as `UrlPath.join`."
             , "A raw string is invisible to it, so a missing file ships as a 404 that only a"
             , "crawler or a user hits."
             , "Build the path with `[ \"images\", \"icon.png\" ] |> UrlPath.join`, which makes"

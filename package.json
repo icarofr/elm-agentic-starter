@@ -2,20 +2,20 @@
   "name": "elm-agentic-starter",
   "type": "module",
   "scripts": {
-    "budget": "python3 scripts/budget.py report",
+    "budget": "janet scripts/budget.janet report",
     "build": "elm-pages build",
-    "check": "bash scripts/check.sh",
+    "check": "janet scripts/check.janet",
     "format": "elm-format src app tests review/src canary/src --yes",
     "format:check": "elm-format --validate src app tests review/src canary/src",
-    "hooks": "python3 scripts/install-hooks.py",
-    "ratchet": "python3 scripts/lint-ratchet.py",
-    "ratchet:write": "python3 scripts/lint-ratchet.py --write",
+    "hooks": "janet scripts/install-hooks.janet",
+    "ratchet": "janet scripts/lint-ratchet.janet",
+    "ratchet:write": "janet scripts/lint-ratchet.janet --write",
     "review": "elm-review --config review",
     "review:fix": "elm-review --config review --fix-all-without-prompting",
-    "self-test": "bash scripts/self-test.sh",
+    "self-test": "janet scripts/self-test.janet",
     "start": "elm-pages dev",
     "test": "elm-test",
-    "verify": "bash scripts/verify.sh"
+    "verify": "janet scripts/verify.janet"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",

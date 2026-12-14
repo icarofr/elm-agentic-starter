@@ -29,7 +29,7 @@ well-written code. The findings are in the notes repo:
    shape under `canary/src/Violations/` and a legitimate neighbour to
    `canary/src/Allowed.elm`.
 
-`scripts/verify.sh` does three things with these files: it requires each
+`scripts/verify.janet` does three things with these files: it requires each
 `Violations/` file to trip its own rule, requires `Allowed.elm` to report zero
 factory errors, and removes each rule in turn to prove it is the thing catching
 its violation.

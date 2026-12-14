@@ -5,8 +5,8 @@ module Factory.NoRawLiteralEscape exposing (rule)
 
 ## What this replaces, and why
 
-The gate used to hold two Python checks: a location-and-count check inside
-`verify.sh`, and `scripts/check-raw-literals.py` for repetition. Both matched the
+The gate used to hold two checks: a location-and-count check inside the gate
+script, and a separate repetition script. Both matched the
 _spelling_ `Tw.raw` with a regular expression. That is a claim about text, and the
 compiler's job is names, so it was always defeatable:
 

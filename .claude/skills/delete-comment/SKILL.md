@@ -21,7 +21,7 @@ or moved to an ADR.
 
 Run the counter. It lists every file with a comment and the line count.
 
-    python3 scripts/strip-comments.py --check $(find src app tests review/src -name '*.elm')
+    janet scripts/strip-comments.janet --check $(find src app tests review/src -name '*.elm')
 
 **Done when** you have the total comment-line count and the per-file breakdown.
 
@@ -57,7 +57,7 @@ comment it came from.
 
 ### 4. Delete
 
-    python3 scripts/strip-comments.py $(find src app tests review/src -name '*.elm')
+    janet scripts/strip-comments.janet $(find src app tests review/src -name '*.elm')
 
 Then format and type-check:
 
@@ -97,5 +97,5 @@ went and what fraction of the tree that was.
 3. Register the rule in `rule-registry.json`, `ReviewConfig.requiredRuleIds`, and
    `config`, plus a canary. The gate's checks 2–4 then prove it fires and that
    removing it silences its canary.
-4. Copy the check-13 block from `scripts/verify.sh` — without it the list rots
+4. Copy the check-13 block from `scripts/verify.janet` — without it the list rots
    into a record of work never done.

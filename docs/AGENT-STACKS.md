@@ -175,7 +175,7 @@ about whether the program does the right thing. `Cmd` does not carry a response
 type, so a defect at an integration boundary typechecks — see
 [WHY-NOT-ELM.md](WHY-NOT-ELM.md). A tool that checks intent against code would
 catch that class today. This repo catches some of it with a custom check
-(`scripts/verify.sh` check 8) and catches almost none of it by default.
+(`scripts/verify.janet` check 8) and catches almost none of it by default.
 
 **Where it is not.** The argument leans on Elm being stalled. It is not:
 
@@ -230,7 +230,7 @@ abstract.
 | 4 | "Proof by contradiction" misnames falsification | **Right on the terminology, and this repo does not claim otherwise.** A passing suite here is a record of surviving falsification attempts, not a proof — which is why `tests/SequenceTest.elm` exists as a *separate* shape rather than a bigger single-step suite. ADR 0021 states the surviving-suite position, but its "50 tests" count was wrong (the suites held 48 at the time); that is now appended to ADR 0021 as a correction. |
 | 5 | An inbox has real theorems; his examples are exactly state transitions | **Right, and this is the sharpest point against Elm.** "Sending removes the draft" is a temporal invariant. Elm cannot state it in a type. This repo answers with `tests/SequenceTest.elm` — an *example-based substitute*, not a proof, and it is now labelled that way in `docs/GUARANTEES.md` rather than left to sound stronger than it is. |
 | 6 | Lean/Rocq are not "Elm with fancier types" | **Conceded.** Dependent types, termination checking, and a small trusted kernel are different machinery. The essay's line is a rhetorical shortcut; the tank/Civic analogy is fair. |
-| 7 | 2012-era difficulty is stale, and AI pairs well with proof checkers | **Right, and it is the strongest pro-AI argument in the thread.** A proof checker gives an agent a hard, local, cheap-to-evaluate signal — which is the same property this repo exploits by making `verify.sh` fail closed. The difference is that a checker validates *specifications*, and the spec is the part no tool here can supply. |
+| 7 | 2012-era difficulty is stale, and AI pairs well with proof checkers | **Right, and it is the strongest pro-AI argument in the thread.** A proof checker gives an agent a hard, local, cheap-to-evaluate signal — which is the same property this repo exploits by making `verify.janet` fail closed. The difference is that a checker validates *specifications*, and the spec is the part no tool here can supply. |
 | 8 | A closed compiler blocks contracts, refinement types, verification hooks | **Right, and it is a real ceiling.** No refinement types means `Email` is opaque-by-convention rather than `{ s : String | isEmail s }`. |
 
 Two of these are not arguable and were fixed in the docs rather than rebutted:

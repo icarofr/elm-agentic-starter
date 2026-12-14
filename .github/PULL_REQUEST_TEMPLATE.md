@@ -16,8 +16,8 @@ is a guarantee the reviewer is trusting.
 - [ ] `npm run verify` passes locally
 - [ ] `npm run self-test` passes (or I added a row because I added a check — see
       below)
-- [ ] If I added a check to `scripts/verify.sh`, I added a row to
-      `scripts/self-test.sh` with the failure text it must produce
+- [ ] If I added a check to `scripts/verify.janet`, I added a row to
+      `scripts/self-test.janet` with the failure text it must produce
 
 ## Loosening the guard
 

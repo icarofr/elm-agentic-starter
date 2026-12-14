@@ -1,7 +1,7 @@
 # What this repo actually guarantees
 
 The honest accounting. Every guarantee names its **box**, and every Box 2 claim
-names the **canary file that proves it fires**. `scripts/verify.sh` check 9
+names the **canary file that proves it fires**. `scripts/verify.janet` check 9
 parses the `canary/…` paths out of this file and fails if one does not exist, so a
 row cannot cite evidence that was deleted.
 
@@ -83,8 +83,8 @@ and stays silent on the recorded false-positive files.
 | **`src/` and `app/` compile together** | `elm-review` parses, `elm-format` prints, `elm-test` compiles `tests/` — none compiles the generated entry point | gate check 7 |
 | **A declared API route has a body on disk** | `preRender` with an empty list registers a pattern and writes no file | gate check 8 |
 | **The client decodes exactly what the server encodes** | a contract tested only against a fixture round-trips through itself | `tests/ContractTest.elm` |
-| **Each documented evasion actually fails the gate, for the stated reason** | a gate can be weakened into a green button; a pasted transcript cannot tell | `scripts/self-test.sh` (53 rows: 43 asserted to fail, 2 asserted to hold, 2 asserted to print an invariant, 3 asserted to turn the gate red on a user-visible break, 3 asserted to leave a correct tree green, run in CI); a row whose mutation changes no file is reported dead, not passed |
-| **The add-a-page recipe still describes this tree** | a stale recipe is worse than none: it sends an agent confidently down a path that does not compile | `scripts/check-recipe.py` (check 12) |
+| **Each documented evasion actually fails the gate, for the stated reason** | a gate can be weakened into a green button; a pasted transcript cannot tell | `scripts/self-test.janet` (53 rows: 43 asserted to fail, 2 asserted to hold, 2 asserted to print an invariant, 3 asserted to turn the gate red on a user-visible break, 3 asserted to leave a correct tree green, run in CI); a row whose mutation changes no file is reported dead, not passed |
+| **The add-a-page recipe still describes this tree** | a stale recipe is worse than none: it sends an agent confidently down a path that does not compile | `scripts/check-recipe.janet` (check 12) |
 | **No explanatory comment survives, unless it is an ADR** | a comment is unchecked prose that drifts; Elm cannot reject one | `Violations/Comment.elm`; check 1 + check 13 |
 | **The comment ratchet cannot drift ahead of reality** | a listed file whose comments are gone looks handled and is not | gate check 13, both directions |
 | **Every doc pointer resolves** | a renamed file costs an agent a full exploration loop, and it then distrusts the whole doc | gate check 14 |
@@ -222,14 +222,14 @@ visible, enumerable, and fixable by writing a better rule.
 
 Two artifacts exist only to stop this file from becoming prose:
 
-- `scripts/self-test.sh` applies every documented evasion to a throwaway copy and
-  asserts `verify.sh` fails **for the stated reason**. A check that stops asking
+- `scripts/self-test.janet` applies every documented evasion to a throwaway copy and
+  asserts `verify.janet` fails **for the stated reason**. A check that stops asking
   its question makes its row fail, so the table cannot rot silently.
-- `scripts/lint-config-guard.sh` compares the guard surface against the merge base
+- `scripts/lint-config-guard.janet` compares the guard surface against the merge base
   and requires a `Lint-approved-by:` trailer for any loosening. The state checks
   know the silences they were written for; this catches the ones they were not.
 
-Neither is run by `verify.sh`: both need a clean tree (self-test) or git history
+Neither is run by `verify.janet`: both need a clean tree (self-test) or git history
 (guard), and a guard that fires on a human's scratch branch teaches people to
 bypass it. They run in CI, where those preconditions hold.
 
@@ -244,7 +244,7 @@ and it exists because a Box 3 row read alone implies a longer chain than is real
 | --- | --- |
 | **The Elm compiler** — hand-written, unaudited, not itself proved correct | a Box 3 row becomes false for the whole program at once. There is no check that can catch this from inside the language. |
 | **The JavaScript engine** — unverified | any behaviour, including a violated purity assumption, is possible below the generated code |
-| **`elm-test` and `elm-review`** — the judges of Box 2 | a row would pass because the judge is wrong, not because the code is right. `scripts/self-test.sh` mitigates the *rules*, not the runner |
+| **`elm-test` and `elm-review`** — the judges of Box 2 | a row would pass because the judge is wrong, not because the code is right. `scripts/self-test.janet` mitigates the *rules*, not the runner |
 | **`npx`-fetched tooling** — resolved from the network at gate time | a supply-chain compromise in a dev dependency is outside every check that runs after it |
 | **The `--optimize` output** | the one measured hole is function equality: `_Utils_eqHelp` calls `_Debug_crash(5)`, and the throw survives optimization. See Box 1 |
 
