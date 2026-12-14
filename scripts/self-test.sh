@@ -116,6 +116,51 @@ mutate() {
   sed "$expr" "$file" > "$file.mutate.tmp" && mv "$file.mutate.tmp" "$file"
 }
 
+# A fingerprint of every file a row could have touched.
+#
+# **`shasum` is macOS-only, and its absence made this check silently vacuous.**
+# `shasum` lives in `/usr/bin` on macOS and is not installed on an Ubuntu runner.
+# `find ... -exec shasum {} +` then produced nothing, so `before` and `after`
+# were both the hash of an empty string, every mutation looked dead, and rows
+# reported DEAD ROW while the gate itself was fine. It surfaced as
+# "the gate went RED on code that is correct" on a `run_green` row — the one
+# direction that must never fail.
+#
+# `sha256sum` is the GNU spelling and exists on Linux; `openssl dgst` is the
+# portable third option. Pick whichever this machine has rather than assuming.
+hash_stdin() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum
+  elif command -v shasum >/dev/null 2>&1; then
+    shasum -a 256
+  else
+    openssl dgst -sha256
+  fi
+}
+
+hash_files() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    xargs -0 -r sha256sum
+  elif command -v shasum >/dev/null 2>&1; then
+    xargs -0 -r shasum -a 256
+  else
+    xargs -0 -r openssl dgst -sha256
+  fi
+}
+
+tree_digest() {
+  local dir="$1"
+  ( cd "$dir" && find . -type f \
+      -not -path './node_modules/*' -not -path './elm-stuff/*' \
+      -not -path './review/elm-stuff/*' -not -path './dist/*' \
+      -not -path './.elm-pages/*' -not -path './gen/*' \
+      -not -path './.git/*' \
+      -print0 2>/dev/null \
+      | LC_ALL=C sort -z \
+      | hash_files 2>/dev/null ) \
+    | hash_stdin | cut -d' ' -f1
+}
+
 prepare() {
   local dir="$1"
   rsync -a \
@@ -303,11 +348,10 @@ run_one() {
   # The check is a fingerprint of the mutated tree. Byte-identical means the row
   # is dead, and it fails loudly rather than earning a green it did not test.
   local before after
-  before="$( cd "$dir" && find . -type f -not -path './node_modules/*' -not -path './elm-stuff/*' -not -path './review/elm-stuff/*' -not -path './dist/*' -not -path './.elm-pages/*' -not -path './gen/*' -not -path './.git/*' -exec shasum {} + 2>/dev/null | shasum )"
+  before="$(tree_digest "$dir")"
 
   ( cd "$dir" && eval "$mutation" ) >/dev/null 2>&1
-
-  after="$( cd "$dir" && find . -type f -not -path './node_modules/*' -not -path './elm-stuff/*' -not -path './review/elm-stuff/*' -not -path './dist/*' -not -path './.elm-pages/*' -not -path './gen/*' -not -path './.git/*' -exec shasum {} + 2>/dev/null | shasum )"
+  after="$(tree_digest "$dir")"
   if [ "$before" = "$after" ]; then
     rm -rf "$dir"
     bad "$name — DEAD ROW: the mutation changed no file, so the verdict is meaningless"
@@ -388,11 +432,10 @@ run_user_break() {
   prepare "$dir"
 
   local before after
-  before="$( cd "$dir" && find . -type f -not -path './node_modules/*' -not -path './elm-stuff/*' -not -path './review/elm-stuff/*' -not -path './dist/*' -not -path './.elm-pages/*' -not -path './gen/*' -not -path './.git/*' -exec shasum {} + 2>/dev/null | shasum )"
+  before="$(tree_digest "$dir")"
 
   ( cd "$dir" && eval "$mutation" ) >/dev/null 2>&1
-
-  after="$( cd "$dir" && find . -type f -not -path './node_modules/*' -not -path './elm-stuff/*' -not -path './review/elm-stuff/*' -not -path './dist/*' -not -path './.elm-pages/*' -not -path './gen/*' -not -path './.git/*' -exec shasum {} + 2>/dev/null | shasum )"
+  after="$(tree_digest "$dir")"
   if [ "$before" = "$after" ]; then
     rm -rf "$dir"
     bad "$name — DEAD ROW: the mutation changed no file, so the verdict is meaningless"
