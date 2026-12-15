@@ -43,6 +43,31 @@
 
 # ---- selector -> class tokens ---------------------------------------------
 
+(defn- css-escape-end
+  "Given `selector` and index `i` of a backslash, return [decoded next-index].
+  Decodes a hex escape (`\\3a `) or a single escaped character (`\\:`)."
+  [selector i]
+  (def n (length selector))
+  (if (>= (+ i 1) n)
+    ["" (+ i 1)]
+    (let [next (string/slice selector (+ i 1) (+ i 2))]
+      (if (string/find next "0123456789abcdefABCDEF")
+        (let [digits @""
+              j (+ i 1)]
+          (var k j)
+          (while (and (< k n) (< (length digits) 6)
+                      (string/find (string/slice selector k (+ k 1))
+                                   "0123456789abcdefABCDEF"))
+            (buffer/push-string digits (string/slice selector k (+ k 1)))
+            (++ k))
+          (var end k)
+          # One whitespace terminator is consumed after a hex escape.
+          (when (and (< end n)
+                     (string/find (string/slice selector end (+ end 1)) " \t\n"))
+            (++ end))
+          [(string/from-bytes (scan-number (string "0x" (string digits)))) end])
+        [next (+ i 2)]))))
+
 (defn selector-classes
   "Class tokens in one selector, unescaped.
 
@@ -52,7 +77,8 @@
 
   Escapes are literal parts of the name — `.hover\\:bg-x` is the class
   `hover:bg-x`, and `w-1\\/2` is `w-1/2` — so they are consumed by the scanner
-  rather than being split out."
+  rather than being split out. Arbitrary values also contain CSS hex escapes
+  for `:` and `.`; decoding them keeps membership an equality test."
   [selector]
   (def found @[])
   (def buf @"")
@@ -67,11 +93,10 @@
   (while (< i n)
     (def ch (string/slice selector i (+ i 1)))
     (cond
-      (and (= ch "\\") (< (+ i 1) n))
-        (do
-          (when in-class
-            (buffer/push-string buf (string/slice selector (+ i 1) (+ i 2))))
-          (set i (+ i 2)))
+      (= ch "\\")
+        (let [decoded (css-escape-end selector i)]
+          (when in-class (buffer/push-string buf (get decoded 0)))
+          (set i (get decoded 1)))
 
       (and (= ch ".") (not in-class))
         (do
@@ -79,9 +104,8 @@
           (buffer/clear buf)
           (++ i))
 
-      (and in-class
-           (or (string/find ch "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")
-               (> (length ch) 1)))
+      (and in-class (or (string/find ch "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")
+                        (> (length ch) 1)))
         (do (buffer/push-string buf ch) (++ i))
 
       (do (flush-token) (++ i))))
@@ -92,8 +116,10 @@
   "Every class token that appears as a selector anywhere in the stylesheet.
 
   Takes the text immediately before each `{` — starting at the previous brace,
-  so a rule nested inside an `@media` or `@layer` block is still seen — then
-  splits it on the commas that separate a selector list.
+  so a rule nested inside an `@media` or `@layer` block is still seen — and
+  extracts class tokens from it. It does NOT split the prelude on `,` before
+  unescaping: arbitrary values escape their commas (`\\,`), so a plain split
+  tears one selector into fragments and reports classes that do not exist.
 
   **Do not skip declaration blocks.** The first version jumped from each `{` to
   its matching `}`, which is correct only for flat stylesheets. Tailwind nests
@@ -114,8 +140,9 @@
     (cond
       (= ch "{")
         (do
-          (each one (string/split "," (string/slice stripped segment-start i))
-            (each cls (selector-classes (string/trim one))
+          (def prelude (string/trim (string/slice stripped segment-start i)))
+          (unless (string/has-prefix? "@" prelude)
+            (each cls (selector-classes prelude)
               (put found cls true)))
           (set segment-start (+ i 1))
           (++ i))
